@@ -1,0 +1,398 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1D2E2ECDD94762D828CA3677 /* TimelineAndCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */; };
+		226C8EC47481D012319F150C /* SetlistViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950AD917322AC9DA67D2CA97 /* SetlistViews.swift */; };
+		3123067AD5F67F9542C5F22A /* NeonCueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249AF2A2C886B0131193A405 /* NeonCueApp.swift */; };
+		3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */; };
+		5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089E59A86F2BBB66EE1CFC1E /* RootView.swift */; };
+		6F52D63344005B2470AD81FD /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */; };
+		B6150194AF137357B52A9DBE /* DeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */; };
+		F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59874B9053BD1828A79D6E4 /* OutputSettings.swift */; };
+		F7597224B62887EE82715582 /* NeonCueKit in Frameworks */ = {isa = PBXBuildFile; productRef = F9ECE59AD583FB1DA467BEE8 /* NeonCueKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		089E59A86F2BBB66EE1CFC1E /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		154CC3DE613F5979F266A388 /* NeonCue.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = NeonCue.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		249AF2A2C886B0131193A405 /* NeonCueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonCueApp.swift; sourceTree = "<group>"; };
+		60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunchHooks.swift; sourceTree = "<group>"; };
+		66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		899447247AFDA200D3F21036 /* NeonCueKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeonCueKit; path = Packages/NeonCueKit; sourceTree = SOURCE_ROOT; };
+		950AD917322AC9DA67D2CA97 /* SetlistViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetlistViews.swift; sourceTree = "<group>"; };
+		BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckView.swift; sourceTree = "<group>"; };
+		D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineAndCues.swift; sourceTree = "<group>"; };
+		D59874B9053BD1828A79D6E4 /* OutputSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettings.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		6D8BBA1EEDEA31784E290341 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F7597224B62887EE82715582 /* NeonCueKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		0D4E9D7F0E310F9A73581451 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				154CC3DE613F5979F266A388 /* NeonCue.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		1B93EFDD880DE9F2FCF99D71 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */,
+				249AF2A2C886B0131193A405 /* NeonCueApp.swift */,
+				66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */,
+				5C8FB1E4A9E9197B8B7D336F /* Views */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		5C8FB1E4A9E9197B8B7D336F /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */,
+				D59874B9053BD1828A79D6E4 /* OutputSettings.swift */,
+				089E59A86F2BBB66EE1CFC1E /* RootView.swift */,
+				950AD917322AC9DA67D2CA97 /* SetlistViews.swift */,
+				D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		E75EF6DB685F84E50AD9B439 = {
+			isa = PBXGroup;
+			children = (
+				1B93EFDD880DE9F2FCF99D71 /* App */,
+				F24242FB67352B9596FEC359 /* Packages */,
+				0D4E9D7F0E310F9A73581451 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		F24242FB67352B9596FEC359 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				899447247AFDA200D3F21036 /* NeonCueKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		84544D1E6142F81C3F21D3C3 /* NeonCue */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8177EF1F6FE8F68536EFC08A /* Build configuration list for PBXNativeTarget "NeonCue" */;
+			buildPhases = (
+				2B3343A8F82C266B19FE07C0 /* Sources */,
+				6D8BBA1EEDEA31784E290341 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = NeonCue;
+			packageProductDependencies = (
+				F9ECE59AD583FB1DA467BEE8 /* NeonCueKit */,
+			);
+			productName = NeonCue;
+			productReference = 154CC3DE613F5979F266A388 /* NeonCue.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B89988EC9AF19B895AA4B4CA /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					84544D1E6142F81C3F21D3C3 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = E49327DFD6F15D7386D67BAA /* Build configuration list for PBXProject "NeonCue" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = E75EF6DB685F84E50AD9B439;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				6F79CD5278DA4C25F601BCB4 /* XCLocalSwiftPackageReference "Packages/NeonCueKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 0D4E9D7F0E310F9A73581451 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				84544D1E6142F81C3F21D3C3 /* NeonCue */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2B3343A8F82C266B19FE07C0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */,
+				B6150194AF137357B52A9DBE /* DeckView.swift in Sources */,
+				3123067AD5F67F9542C5F22A /* NeonCueApp.swift in Sources */,
+				F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */,
+				5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */,
+				226C8EC47481D012319F150C /* SetlistViews.swift in Sources */,
+				6F52D63344005B2470AD81FD /* Theme.swift in Sources */,
+				1D2E2ECDD94762D828CA3677 /* TimelineAndCues.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		68C81980B7CC49C767963A52 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "NEON CUE";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.magicmusic.neoncue;
+				PRODUCT_NAME = NeonCue;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Release;
+		};
+		69722CCED36B19C97289F738 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		7CD0FB212845953EDA132D5D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = App/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "NEON CUE";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UIStatusBarHidden = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.magicmusic.neoncue;
+				PRODUCT_NAME = NeonCue;
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = YES;
+				TARGETED_DEVICE_FAMILY = 2;
+			};
+			name = Debug;
+		};
+		F9DB5DBA3362B0B7BB78F45B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		8177EF1F6FE8F68536EFC08A /* Build configuration list for PBXNativeTarget "NeonCue" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				7CD0FB212845953EDA132D5D /* Debug */,
+				68C81980B7CC49C767963A52 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		E49327DFD6F15D7386D67BAA /* Build configuration list for PBXProject "NeonCue" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				69722CCED36B19C97289F738 /* Debug */,
+				F9DB5DBA3362B0B7BB78F45B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		6F79CD5278DA4C25F601BCB4 /* XCLocalSwiftPackageReference "Packages/NeonCueKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/NeonCueKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		F9ECE59AD583FB1DA467BEE8 /* NeonCueKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = NeonCueKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B89988EC9AF19B895AA4B4CA /* Project object */;
+}

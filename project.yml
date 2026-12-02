@@ -1,0 +1,48 @@
+name: NeonCue
+options:
+  bundleIdPrefix: com.magicmusic
+  deploymentTarget:
+    macOS: "14.0"
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+packages:
+  NeonCueKit:
+    path: Packages/NeonCueKit
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  NeonCue:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+        excludes:
+          - "Info.plist"
+          - "*.entitlements"
+    dependencies:
+      - package: NeonCueKit
+    settings:
+      base:
+        PRODUCT_NAME: NeonCue
+        PRODUCT_BUNDLE_IDENTIFIER: com.magicmusic.neoncue
+        TARGETED_DEVICE_FAMILY: "2"          # iPad only on iOS (Mac runs natively)
+        SUPPORTS_MACCATALYST: NO
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: App/Info.plist       # adds UIBackgroundModes=audio
+        INFOPLIST_KEY_CFBundleDisplayName: "NEON CUE"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UIStatusBarHidden: YES
+        "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": App/NeonCue.macOS.entitlements
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=macosx*]": "-"   # Sign to Run Locally; set a Team for device/App Store
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""

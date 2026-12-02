@@ -1,0 +1,7 @@
+build/
+.build/
+*.xcodeproj/xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+Packages/NeonCueKit/.build/
+Packages/NeonCueKit/.swiftpm/
+.DS_Store

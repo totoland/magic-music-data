@@ -1,0 +1,657 @@
+import AVFoundation
+import Foundation
+import Testing
+@testable import NeonCueKit
+
+// MARK: - Fakes & fixtures
+
+@MainActor
+final class FakeEngine: PlaybackEngine {
+    var duration: TimeInterval = 200
+    var currentTime: TimeInterval = 0
+    var isPlaying = false
+    var onFinished: (() -> Void)?
+    var onInterrupted: (() -> Void)?
+    var clickPlan = ClickPlan()
+    var countInRemaining: TimeInterval = 0
+    var deviceChannels = 2
+    var outputConfig = OutputConfig() { didSet { applied += 1 } }
+    var outputPlan: OutputPlan { OutputRouter.plan(route: outputConfig.clickRoute, deviceChannels: deviceChannels) }
+    var outputDeviceName = "Fake Interface"
+    var applied = 0
+    func reapplyOutput() { applied += 1 }
+    var loaded: [URL] = []
+    var countIns: [Bool] = []
+
+    func load(url: URL) throws { loaded.append(url); currentTime = 0; isPlaying = false }
+    func unload() { isPlaying = false }
+    func play(countIn: Bool) throws { isPlaying = true; countIns.append(countIn) }
+    func pause() { isPlaying = false }
+    func stop() { isPlaying = false; currentTime = 0 }
+    func seek(to time: TimeInterval, play: Bool, countIn: Bool) throws {
+        currentTime = time
+        isPlaying = play
+        if play { countIns.append(countIn) }
+    }
+    func finish() { isPlaying = false; onFinished?() }
+}
+
+func tempRoot() -> URL {
+    FileManager.default.temporaryDirectory.appending(path: "neoncue-tests-\(UUID().uuidString)")
+}
+
+/// Writes a short stereo sine WAV: quiet first half, loud second half.
+func makeWAV(seconds: Double = 2, at url: URL) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+    let file = try AVAudioFile(forWriting: url, settings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100,
+        AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false
+    ])
+    let frames = AVAudioFrameCount(seconds * 44_100)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+    buffer.frameLength = frames
+    for i in 0..<Int(frames) {
+        let amplitude: Float = i < Int(frames) / 2 ? 0.1 : 0.8
+        let v = amplitude * sin(Float(i) * 2 * .pi * 440 / 44_100)
+        buffer.floatChannelData![0][i] = v
+        buffer.floatChannelData![1][i] = v
+    }
+    try file.write(from: buffer)
+}
+
+func song(_ title: String, cues: [(String, Double)] = [("INTRO", 0), ("VERSE", 18), ("CHORUS", 52)]) -> Song {
+    Song(title: title, fileName: "\(title).wav", duration: 200, cues: cues.map { Cue(name: $0.0, time: $0.1) })
+}
+
+@MainActor
+func makeController(songs: [Song]) throws -> (ShowController, FakeEngine) {
+    let store = LibraryStore(root: tempRoot())
+    try store.save(LibraryDocument(setlistName: "Test", songs: songs))
+    let engine = FakeEngine()
+    return (ShowController(engine: engine, store: store), engine)
+}
+
+// MARK: - CueRules
+
+@Suite struct CueRulesTests {
+    let cues = [Cue(name: "A", time: 0), Cue(name: "B", time: 10), Cue(name: "C", time: 20)]
+
+    @Test func activeIndexTracksSections() {
+        #expect(CueRules.activeIndex(in: cues, at: 0) == 0)
+        #expect(CueRules.activeIndex(in: cues, at: 9.99) == 0)
+        #expect(CueRules.activeIndex(in: cues, at: 10) == 1)
+        #expect(CueRules.activeIndex(in: cues, at: 500) == 2)
+        #expect(CueRules.activeIndex(in: [Cue(name: "late", time: 5)], at: 1) == nil)
+    }
+
+    @Test func addingKeepsOrderAndNamesDefaults() throws {
+        let result = try CueRules.adding(to: cues, at: 15, duration: 30)
+        #expect(result.cues.map(\.time) == [0, 10, 15, 20])
+        #expect(result.added.name == "CUE 4")
+    }
+
+    @Test func addingRejectsNearbyFullAndOutOfRange() {
+        #expect(throws: CueRules.AddError.tooClose(existing: "B")) {
+            try CueRules.adding(to: cues, at: 10.1, duration: 30)
+        }
+        #expect(throws: CueRules.AddError.outOfRange) {
+            try CueRules.adding(to: cues, at: 31, duration: 30)
+        }
+        let full = (0..<CueRules.maxCues).map { Cue(name: "\($0)", time: Double($0)) }
+        #expect(throws: CueRules.AddError.limitReached) {
+            try CueRules.adding(to: full, at: 50, duration: 100)
+        }
+    }
+
+    @Test func timeFormatting() {
+        #expect(TimeFormat.minutesSeconds(224) == "03:44")
+        #expect(TimeFormat.withTenths(52.37) == "00:52.3")
+        #expect(TimeFormat.minutesSeconds(-3) == "00:00")
+        #expect(TimeFormat.minutesSeconds(.nan) == "00:00")
+    }
+}
+
+// MARK: - ShowController
+
+@MainActor
+@Suite struct ShowControllerTests {
+    @Test func cueJumpSeeksAndPlays() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        show.triggerCue(at: 2)
+        #expect(engine.isPlaying)
+        #expect(engine.currentTime == 52)
+        #expect(show.isPlaying)
+        #expect(show.activeCueIndex == 2)
+        #expect(show.status == "CHORUS / JUMP + PLAY")
+    }
+
+    @Test func outOfRangeCueIsIgnored() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        show.triggerCue(at: 8)
+        #expect(!engine.isPlaying)
+    }
+
+    @Test func stageLockBlocksSeekAndEditButNotCues() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        #expect(show.isLocked)
+        #expect(show.seek(to: 100) == false)
+        #expect(engine.currentTime == 0)
+        show.addCueAtPlayhead()
+        #expect(show.currentSong?.cues.count == 3)
+
+        show.triggerCue(at: 1)
+        #expect(engine.currentTime == 18)
+
+        show.toggleLock()
+        #expect(show.seek(to: 100))
+        #expect(engine.currentTime == 100)
+        show.addCueAtPlayhead()
+        #expect(show.currentSong?.cues.map(\.time) == [0, 18, 52, 100])
+    }
+
+    @Test func selectingWhilePlayingArmsInsteadOfCutting() throws {
+        let songs = [song("One"), song("Two"), song("Three")]
+        let (show, engine) = try makeController(songs: songs)
+        show.togglePlay()
+        show.select(songID: songs[2].id)
+
+        #expect(show.currentSongID == songs[0].id)
+        #expect(show.armedSongID == songs[2].id)
+        #expect(show.upNext?.song.id == songs[2].id)
+        #expect(show.upNext?.armed == true)
+        #expect(engine.isPlaying)
+
+        engine.finish()
+        #expect(show.currentSongID == songs[2].id)
+        #expect(show.armedSongID == nil)
+        #expect(!show.isPlaying)
+    }
+
+    @Test func selectingWhileStoppedLoadsImmediately() throws {
+        let songs = [song("One"), song("Two")]
+        let (show, engine) = try makeController(songs: songs)
+        show.select(songID: songs[1].id)
+        #expect(show.currentSongID == songs[1].id)
+        #expect(engine.loaded.last?.lastPathComponent == "Two.wav")
+    }
+
+    @Test func songEndLoadsFollowingSongWithoutPlaying() throws {
+        let songs = [song("One"), song("Two")]
+        let (show, engine) = try makeController(songs: songs)
+        show.togglePlay()
+        engine.finish()
+        #expect(show.currentSongID == songs[1].id)
+        #expect(!show.isPlaying)
+        #expect(show.status == "SONG ENDED / TWO READY")
+
+        show.togglePlay()
+        engine.finish()
+        #expect(show.status == "SET COMPLETE")
+    }
+
+    @Test func reorderMatchesSwiftUIMoveSemantics() throws {
+        let songs = ["A", "B", "C", "D"].map { song($0) }
+        let (show, _) = try makeController(songs: songs)
+        show.moveSongs(from: [0], to: 3)               // locked → ignored
+        #expect(show.library.songs.map(\.title) == ["A", "B", "C", "D"])
+        show.toggleLock()
+        show.moveSongs(from: [0], to: 3)
+        #expect(show.library.songs.map(\.title) == ["B", "C", "A", "D"])
+        show.moveSongs(from: [3], to: 0)
+        #expect(show.library.songs.map(\.title) == ["D", "B", "C", "A"])
+        show.moveSongs(from: [1, 2], to: 4)
+        #expect(show.library.songs.map(\.title) == ["D", "A", "B", "C"])
+    }
+
+    @Test func editsPersistAcrossReload() throws {
+        let root = tempRoot()
+        let store = LibraryStore(root: root)
+        let original = song("One")
+        try store.save(LibraryDocument(songs: [original]))
+
+        let show = ShowController(engine: FakeEngine(), store: store)
+        show.toggleLock()
+        let verse = show.currentSong!.cues[1].id
+        show.renameCue(id: verse, to: "  Verse 2 ")
+        show.updateSong(id: original.id, title: "Night Runner", artist: "Neon District", bpm: 128, key: "F♯m")
+
+        let reloaded = try store.load()
+        #expect(reloaded.songs[0].cues[1].name == "Verse 2")
+        #expect(reloaded.songs[0].title == "Night Runner")
+        #expect(reloaded.songs[0].bpm == 128)
+    }
+}
+
+// MARK: - Storage & waveform (real audio)
+
+@Suite struct LibraryStoreTests {
+    @Test func importCopiesFileReadsMetadataAndCachesPeaks() throws {
+        let sourceDir = tempRoot()
+        try FileManager.default.createDirectory(at: sourceDir, withIntermediateDirectories: true)
+        let source = sourceDir.appending(path: "night_runner-backing.wav")
+        try makeWAV(seconds: 2, at: source)
+
+        let store = LibraryStore(root: tempRoot())
+        let song = try store.importAudio(from: source)
+
+        #expect(song.title == "Night Runner Backing")
+        #expect(abs(song.duration - 2) < 0.01)
+        #expect(song.formatDescription == "WAV · STEREO")
+        #expect(song.cues.map(\.name) == ["INTRO"])
+        #expect(FileManager.default.fileExists(atPath: store.audioURL(for: song).path))
+
+        let peaks = try #require(store.cachedPeaks(for: song))
+        #expect(peaks.count == WaveformAnalyzer.defaultBucketCount)
+        #expect(peaks.max() == 1)
+        // Quiet first half (0.1) vs loud second half (0.8) → ~0.125 ratio.
+        let firstHalf = peaks.prefix(peaks.count / 2 - 10).max()!
+        #expect(firstHalf < 0.2)
+
+        store.delete(song)
+        #expect(!FileManager.default.fileExists(atPath: store.audioURL(for: song).path))
+    }
+
+    @Test func peaksRoundTripAndDownsample() {
+        let peaks: [Float] = [0.1, 0.5, 0.2, 1.0, 0.3, 0.4]
+        #expect(WaveformAnalyzer.decode(WaveformAnalyzer.encode(peaks)) == peaks)
+        #expect(WaveformAnalyzer.bars(from: peaks, count: 3) == [0.5, 1.0, 0.4])
+    }
+
+    @Test func missingLibraryLoadsEmpty() throws {
+        let doc = try LibraryStore(root: tempRoot()).load()
+        #expect(doc.songs.isEmpty)
+    }
+}
+
+// MARK: - Tempo / bar grid
+
+/// Drum-machine-like track: accented kick on downbeats, softer kicks on other beats,
+/// hats on off-beats, a sustained bass drone. First downbeat at `downbeat` seconds.
+func makeBeatTrack(bpm: Double, seconds: Double, downbeat: Double, beatsPerBar: Int = 4,
+                   sampleRate: Double = 22_050, at url: URL) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
+    let frames = AVAudioFrameCount(seconds * sampleRate)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+    buffer.frameLength = frames
+    let beat = 60 / bpm
+    var noise: UInt32 = 42
+    for i in 0..<Int(frames) {
+        let t = Double(i) / sampleRate
+        var s: Float = Float(sin(2 * .pi * 98 * t)) * 0.05
+        let sinceGrid = t - downbeat
+        // Pickup before the first downbeat stays on the same grid.
+        let beatIndex = Int((sinceGrid / beat).rounded(.down))
+        let phase = sinceGrid - Double(beatIndex) * beat
+        let isDownbeat = ((beatIndex % beatsPerBar) + beatsPerBar) % beatsPerBar == 0
+        let kickGain: Float = isDownbeat ? 1.0 : 0.45
+        s += kickGain * Float(sin(2 * .pi * 55 * phase) * exp(-phase * 25))
+        noise = noise &* 1_664_525 &+ 1_013_904_223
+        let white = Float(Int32(bitPattern: noise)) / Float(Int32.max)
+        let off = phase - beat / 2
+        if off >= 0 { s += white * Float(exp(-off * 80)) * 0.25 }
+        buffer.floatChannelData![0][i] = s * 0.6
+        buffer.floatChannelData![1][i] = s * 0.6
+    }
+    let file = try AVAudioFile(forWriting: url, settings: [
+        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate,
+        AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false
+    ])
+    try file.write(from: buffer)
+}
+
+func tempFile(_ name: String) throws -> URL {
+    let dir = tempRoot()
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    return dir.appending(path: name)
+}
+
+@Suite struct TempoAnalyzerTests {
+    @Test(arguments: [(128.0, 0.4), (92.0, 1.1), (140.0, 0.0), (75.0, 0.7)])
+    func detectsTempoAndDownbeat(bpm: Double, downbeat: Double) throws {
+        let url = try tempFile("beat-\(Int(bpm)).wav")
+        try makeBeatTrack(bpm: bpm, seconds: 40, downbeat: downbeat, at: url)
+
+        let estimate = try #require(try TempoAnalyzer.analyze(url: url))
+        #expect(abs(estimate.bpm - bpm) < 0.05, "got \(estimate.bpm)")
+        let bar = 4 * 60 / bpm
+        let expected = downbeat.truncatingRemainder(dividingBy: bar)
+        let error = abs(estimate.downbeatOffset - expected)
+        #expect(min(error, bar - error) < 0.03, "downbeat \(estimate.downbeatOffset) vs \(expected)")
+        #expect(estimate.confidence >= TempoAnalyzer.minimumConfidence)
+    }
+
+    @Test func steadyToneHasNoTempo() throws {
+        let url = try tempFile("tone.wav")
+        try makeWAV(seconds: 6, at: url)
+        let estimate = try TempoAnalyzer.analyze(url: url)
+        #expect(estimate == nil || estimate!.confidence < TempoAnalyzer.minimumConfidence)
+    }
+
+    @Test func barGridPositions() {
+        let grid = BarGrid(bpm: 120, downbeatOffset: 0.5, beatsPerBar: 4) // bar = 2 s
+        #expect(grid.position(at: 0.5) == (1, 1))
+        #expect(grid.position(at: 1.0) == (1, 2))
+        #expect(grid.position(at: 2.49) == (1, 4))
+        #expect(grid.position(at: 2.5) == (2, 1))
+        #expect(grid.position(at: 0.2) == (0, 4))          // pickup bar
+        #expect(grid.nearestDownbeat(to: 3.4) == 2.5)
+        #expect(grid.nearestDownbeat(to: 3.6) == 4.5)
+        #expect(grid.downbeats(upTo: 7) == [0.5, 2.5, 4.5, 6.5])
+    }
+}
+
+@MainActor
+@Suite struct TempoControllerTests {
+    @Test func autoBPMFillsGridAndCuesSnapToBars() async throws {
+        let store = LibraryStore(root: tempRoot())
+        let source = try tempFile("Night Runner.wav")
+        try makeBeatTrack(bpm: 120, seconds: 30, downbeat: 0.5, at: source)
+        var song = try store.importAudio(from: source)
+        #expect(song.bpm == 120)                           // auto on import
+        song.bpm = nil; song.downbeatOffset = nil
+        try store.save(LibraryDocument(songs: [song]))
+
+        let show = ShowController(engine: FakeEngine(), store: store)
+        await show.detectTempo()                           // locked → refused
+        #expect(show.currentSong?.bpm == nil)
+
+        show.toggleLock()
+        await show.detectTempo()
+        #expect(show.currentSong?.bpm == 120)
+        #expect(abs((show.currentSong?.downbeatOffset ?? 9) - 0.5) < 0.03)
+        #expect(show.status.hasPrefix("120 BPM · 4/4"))
+
+        _ = show.seek(to: 11.3)                            // bar 6 starts at 10.5, bar 7 at 12.5
+        show.addCueAtPlayhead()
+        let added = try #require(show.currentSong?.cues.last)
+        #expect(abs(added.time - 10.5) < 0.04)
+        #expect(show.status.hasSuffix("BAR 6"))
+
+        _ = show.seek(to: 4.5)
+        show.setDownbeatAtPlayhead()                       // re-anchor: offset folds into first bar
+        #expect(abs((show.currentSong?.downbeatOffset ?? 9) - 0.5) < 0.001)
+        #expect(show.barPosition?.bar == 3)
+    }
+}
+
+// MARK: - Metronome / count-in
+
+@Suite struct ClickSchedulerTests {
+    @Test func countInIsOneBarAtSongTempo() {
+        let plan = ClickPlan(countIn: true, grid: BarGrid(bpm: 120, downbeatOffset: 0.5))
+        let result = ClickScheduler.events(plan: plan, musicStart: 10.5, duration: 200, withCountIn: true)
+        #expect(result.countInDuration == 2.0)
+        #expect(result.events.map(\.time) == [0, 0.5, 1.0, 1.5])
+        #expect(result.events.map(\.accent) == [true, false, false, false])
+    }
+
+    @Test func countInWithoutGridUses120In4() {
+        let plan = ClickPlan(countIn: true)
+        let result = ClickScheduler.events(plan: plan, musicStart: 0, duration: 60, withCountIn: true)
+        #expect(result.events.count == 4)
+        #expect(result.countInDuration == 2.0)
+    }
+
+    @Test func metronomeFollowsGridAndAccentsDownbeats() {
+        let grid = BarGrid(bpm: 120, downbeatOffset: 0.5)               // beats at 0.5, 1.0, …
+        let plan = ClickPlan(metronome: true, grid: grid)
+        let result = ClickScheduler.events(plan: plan, musicStart: 10.2, duration: 13, withCountIn: false)
+        // Next beat after 10.2 is 10.5 (bar 6 beat 1) → 0.3 s after music start.
+        #expect(abs(result.events[0].time - 0.3) < 1e-9)
+        #expect(result.events.map(\.accent) == [true, false, false, false, true, false])
+        #expect(result.events.count == 6)                               // 10.5 … 13.0, stops at duration
+    }
+
+    @Test func countInThenMetronomeLandsOnTheBeat() {
+        let grid = BarGrid(bpm: 100, downbeatOffset: 0)                 // beat 0.6 s
+        let plan = ClickPlan(metronome: true, countIn: true, grid: grid)
+        let result = ClickScheduler.events(plan: plan, musicStart: 12, duration: 13.3, withCountIn: true)
+        let times = result.events.map(\.time)
+        #expect(abs(result.countInDuration - 2.4) < 1e-9)
+        // 4 count-in clicks, then the first song beat exactly at the hand-over.
+        #expect(zip(times, [0, 0.6, 1.2, 1.8, 2.4, 3.0]).allSatisfy { abs($0 - $1) < 1e-9 })
+        #expect(result.events[4].accent)                                // 12 s = bar 6 beat 1
+    }
+
+    @Test func metronomeWithoutGridIsSilent() {
+        let plan = ClickPlan(metronome: true)
+        #expect(ClickScheduler.events(plan: plan, musicStart: 0, duration: 60, withCountIn: false).events.isEmpty)
+    }
+}
+
+@MainActor
+@Suite struct MetronomeControllerTests {
+    @Test func countInOnlyWhenStartingFromSilence() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        show.toggleCountIn()                                            // allowed under Stage Lock
+        #expect(show.settings.countIn)
+        #expect(engine.clickPlan.countIn)
+
+        show.togglePlay()                                               // from stop → count-in
+        show.triggerCue(at: 2)                                          // while playing → no gap
+        show.togglePlay()                                               // pause
+        show.triggerCue(at: 1)                                          // from pause → count-in
+        #expect(engine.countIns == [true, false, true])
+        #expect(show.status == "COUNT-IN → VERSE")
+    }
+
+    @Test func metronomeSettingPersistsAndCarriesGrid() throws {
+        var tempoSong = song("One")
+        tempoSong.bpm = 128
+        tempoSong.downbeatOffset = 0.2
+        let root = tempRoot()
+        let store = LibraryStore(root: root)
+        try store.save(LibraryDocument(songs: [tempoSong]))
+        let engine = FakeEngine()
+        let show = ShowController(engine: engine, store: store)
+
+        show.toggleMetronome()
+        #expect(engine.clickPlan.metronome)
+        #expect(engine.clickPlan.grid == BarGrid(bpm: 128, downbeatOffset: 0.2, beatsPerBar: 4))
+        #expect(show.status == "METRONOME ON")
+        #expect(try store.load().settings?.metronome == true)
+
+        let reopened = ShowController(engine: FakeEngine(), store: store)
+        #expect(reopened.settings.metronome)
+    }
+
+    @Test func metronomeWithoutTempoExplainsWhy() throws {
+        let (show, _) = try makeController(songs: [song("One")])
+        show.toggleMetronome()
+        #expect(show.status == "METRONOME ON / NEEDS BPM — USE AUTO BPM")
+    }
+}
+
+// MARK: - Real engine smoke test
+
+@MainActor
+@Suite struct AudioEnginePlayerTests {
+    @Test func loadSeekAndPauseHoldPosition() throws {
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "tone.wav")
+        try makeWAV(seconds: 3, at: url)
+
+        let player = AudioEnginePlayer()
+        try player.load(url: url)
+        #expect(abs(player.duration - 3) < 0.01)
+
+        // Seek without playing: position is exact and does not need an output device.
+        try player.seek(to: 1.5, play: false)
+        #expect(abs(player.currentTime - 1.5) < 0.001)
+        #expect(!player.isPlaying)
+
+        player.stop()
+        #expect(player.currentTime == 0)
+    }
+
+    /// Real engine, silent file, muted clicks: music must hold at the cue for exactly one
+    /// count-in bar, then roll. Skips when the machine has no usable audio output.
+    @Test func countInHoldsMusicThenStartsOnTheBeat() async throws {
+        let url = try tempFile("silence.wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let silent = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100 * 6)!
+        silent.frameLength = silent.frameCapacity          // zero-filled
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: silent)
+
+        let player = AudioEnginePlayer()
+        try player.load(url: url)
+        // 240 BPM fallback → 4 beats = 1.0 s count-in.
+        player.clickPlan = ClickPlan(countIn: true, volume: 0, fallbackBPM: 240)
+        try player.seek(to: 2.0, play: false)
+        let started = Date()
+        do { try player.play(countIn: true) } catch PlaybackError.engineStart { return }
+        let lead = 1.0 + 0.03                              // count-in + sync lead
+
+        #expect(player.countInRemaining > 0.9 && player.countInRemaining <= 1.05)
+        // Other suites run in parallel and can stall the main actor, so compare against
+        // measured wall-clock time rather than assuming the sleep length.
+        try await Task.sleep(for: .milliseconds(400))
+        let mid = Date().timeIntervalSince(started)
+        if mid < lead - 0.1 {
+            #expect(player.currentTime == 2.0, "music must not move during the count-in")
+            #expect(abs(player.countInRemaining - (lead - mid)) < 0.08)
+        }
+
+        while Date().timeIntervalSince(started) < lead + 0.5 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let elapsed = Date().timeIntervalSince(started)
+        #expect(player.countInRemaining == 0)
+        let rolled = player.currentTime - 2.0
+        let expected = elapsed - lead
+        // Render-ahead/lastRenderTime granularity: allow ±150 ms.
+        #expect(abs(rolled - expected) < 0.15, "rolled \(rolled)s, expected \(expected)s")
+        player.stop()
+    }
+}
+
+// MARK: - Output routing
+
+@Suite struct OutputRouterTests {
+    @Test func withMusicSharesOutputsOneTwo() {
+        let plan = OutputRouter.plan(route: .withMusic, deviceChannels: 4)
+        #expect(plan.musicMap == [0, 1, -1, -1])
+        #expect(plan.clickMap == [0, 1, -1, -1])
+        #expect(plan.clickEnabled)
+        #expect(plan.summary == "MUSIC + CLICK 1–2")
+    }
+
+    @Test func splitPutsMonoMusicLeftAndClickRight() {
+        let plan = OutputRouter.plan(route: .splitLeftRight, deviceChannels: 2)
+        #expect(plan.musicChannels == 1)
+        #expect(plan.musicMap == [0, -1])
+        #expect(plan.clickChannels == 1)
+        #expect(plan.clickMap == [-1, 0])
+        #expect(plan.clickEnabled)
+    }
+
+    @Test func pairRoutesClickToItsOwnOutputs() {
+        let plan = OutputRouter.plan(route: .pair(firstChannel: 5), deviceChannels: 8)
+        #expect(plan.musicMap == [0, 1, -1, -1, -1, -1, -1, -1])
+        #expect(plan.clickMap == [-1, -1, -1, -1, 0, 1, -1, -1])
+        #expect(plan.summary == "MUSIC 1–2 · CLICK 5–6")
+        #expect(plan.warning == nil)
+    }
+
+    @Test func unavailableIsolatedRouteMutesInsteadOfLeakingToPA() {
+        // Interface unplugged → back on 2-channel built-in output.
+        let plan = OutputRouter.plan(route: .pair(firstChannel: 3), deviceChannels: 2)
+        #expect(!plan.clickEnabled)
+        #expect(plan.clickMap.allSatisfy { $0 == -1 })
+        #expect(plan.warning?.contains("CLICK MUTED") == true)
+
+        let mono = OutputRouter.plan(route: .splitLeftRight, deviceChannels: 1)
+        #expect(!mono.clickEnabled)
+    }
+
+    @Test func offeredRoutesMatchDeviceChannels() {
+        #expect(OutputRouter.availableRoutes(deviceChannels: 2) == [.withMusic, .splitLeftRight])
+        #expect(OutputRouter.availableRoutes(deviceChannels: 6) ==
+                [.withMusic, .splitLeftRight, .pair(firstChannel: 3), .pair(firstChannel: 5)])
+    }
+
+    @Test func routeSurvivesJSONRoundTrip() throws {
+        let settings = ShowSettings(clickRoute: .pair(firstChannel: 3), outputDeviceUID: "Scarlett-UID")
+        let data = try JSONEncoder().encode(settings)
+        #expect(try JSONDecoder().decode(ShowSettings.self, from: data) == settings)
+        // Libraries saved before routing existed still decode.
+        let legacy = #"{"metronome":true,"countIn":false,"clickVolume":0.8}"#.data(using: .utf8)!
+        #expect(try JSONDecoder().decode(ShowSettings.self, from: legacy).clickRoute == nil)
+    }
+}
+
+@MainActor
+@Suite struct OutputRoutingControllerTests {
+    @Test func routeAppliesPersistsAndIsBlockedWhilePlaying() throws {
+        let root = tempRoot()
+        let store = LibraryStore(root: root)
+        try store.save(LibraryDocument(songs: [song("One")]))
+        let engine = FakeEngine()
+        engine.deviceChannels = 4
+        let show = ShowController(engine: engine, store: store)
+
+        show.setClickRoute(.pair(firstChannel: 3))
+        #expect(engine.outputConfig.clickRoute == .pair(firstChannel: 3))
+        #expect(show.outputPlan.summary == "MUSIC 1–2 · CLICK 3–4")
+        #expect(try store.load().settings?.clickRoute == .pair(firstChannel: 3))
+
+        show.togglePlay()
+        show.setClickRoute(.withMusic)                                  // refused mid-song
+        #expect(engine.outputConfig.clickRoute == .pair(firstChannel: 3))
+        #expect(show.status == "STOP PLAYBACK TO CHANGE OUTPUTS")
+
+        // Reopen: routing restored from the library.
+        let reopened = FakeEngine()
+        reopened.deviceChannels = 4
+        _ = ShowController(engine: reopened, store: store)
+        #expect(reopened.outputConfig.clickRoute == .pair(firstChannel: 3))
+    }
+
+    @Test func warnsWhenClickWouldReachThePA() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        #expect(!show.clickSharesMusicOutputs)                          // click off → fine
+        show.toggleCountIn()
+        #expect(show.clickSharesMusicOutputs)                           // count-in on main outs
+        engine.deviceChannels = 2
+        show.setClickRoute(.splitLeftRight)
+        #expect(!show.clickSharesMusicOutputs)
+    }
+
+    @Test func unpluggedInterfaceSurfacesMuteWarning() throws {
+        let (show, engine) = try makeController(songs: [song("One")])
+        engine.deviceChannels = 4
+        show.setClickRoute(.pair(firstChannel: 3))
+        engine.deviceChannels = 2                                       // interface gone
+        show.outputsChanged()
+        #expect(!show.outputPlan.clickEnabled)
+        #expect(show.status.contains("CLICK MUTED"))
+    }
+}
+
+@MainActor
+@Suite struct OutputEngineSmokeTests {
+    /// Real device: split routing must wire both engines and still play (silent file, muted click).
+    @Test func splitRoutingPlaysOnRealHardware() async throws {
+        let url = try tempFile("silence.wav")
+        let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let silent = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 44_100 * 3)!
+        silent.frameLength = silent.frameCapacity
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: silent)
+
+        let player = AudioEnginePlayer()
+        player.outputConfig = OutputConfig(clickRoute: .splitLeftRight)
+        guard player.outputPlan.deviceChannels >= 2 else { return }    // no stereo output here
+        #expect(player.outputPlan.musicMap.prefix(2) == [0, -1])
+        #expect(player.outputPlan.clickMap.prefix(2) == [-1, 0])
+
+        try player.load(url: url)
+        player.clickPlan = ClickPlan(metronome: false, countIn: true, volume: 0, fallbackBPM: 480)
+        do { try player.play(countIn: true) } catch PlaybackError.engineStart { return }
+        let started = Date()
+        while Date().timeIntervalSince(started) < 1.2 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(player.isPlaying)
+        #expect(player.currentTime > 0.3, "music should roll after the 0.5 s count-in")
+        player.stop()
+    }
+}

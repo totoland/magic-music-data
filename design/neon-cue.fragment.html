@@ -1,0 +1,246 @@
+<div id="neon-cue-design">
+  <div class="viz-carousel" aria-label="Mac and iPad app designs">
+    <section data-variant="Mac · Control desk" aria-label="Mac design"><div class="nc-stage"><div class="nc-app nc-mac" data-platform="mac" aria-label="Mac playback interface"></div></div></section>
+    <section data-variant="iPad · Performance pads" aria-label="iPad design" hidden><div class="nc-stage"><div class="nc-app nc-ipad" data-platform="ipad" aria-label="iPad playback interface"></div></div></section>
+  </div>
+</div>
+<style>
+#neon-cue-design{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#edf0f5}
+#neon-cue-design *{box-sizing:border-box}
+#neon-cue-design [hidden]{display:none!important}
+#neon-cue-design .nc-stage{min-height:748px;display:flex;align-items:flex-start;padding-top:3px}
+#neon-cue-design .nc-app{--nc-accent:#d9ff43;--nc-glow:.13;--nc-ink:#9395a9;background:#0c0c14;border:1px solid #353541;border-radius:15px;width:100%;overflow:hidden;box-shadow:0 12px 40px #0002;color:#edf0f5;font-size:13px;line-height:1.45}
+#neon-cue-design button,#neon-cue-design select,#neon-cue-design input{font:inherit}
+#neon-cue-design button{color:inherit;background:none;border:0;text-align:left;transition:background .12s,border-color .12s}
+#neon-cue-design button:focus-visible,#neon-cue-design input:focus-visible,#neon-cue-design select:focus-visible{outline:2px solid #4ee2ef;outline-offset:3px}
+#neon-cue-design .nc-mono{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-variant-numeric:tabular-nums}
+#neon-cue-design .nc-titlebar{height:44px;background:#14141e;border-bottom:1px solid #272734;display:flex;align-items:center;gap:12px;padding:0 17px}
+#neon-cue-design .nc-dots{display:flex;gap:7px;margin-right:9px}
+#neon-cue-design .nc-dots span{width:10px;height:10px;background:#fb6161;border-radius:50%}
+#neon-cue-design .nc-dots span:nth-child(2){background:#f4c252}
+#neon-cue-design .nc-dots span:nth-child(3){background:#65c78a}
+#neon-cue-design .nc-logo{font-size:14px;font-weight:750;letter-spacing:2px;color:#f1f1fa;white-space:nowrap}
+#neon-cue-design .nc-logo em{font-style:normal;color:var(--nc-accent)}
+#neon-cue-design .nc-titlebar .nc-project{color:#999bab;font-size:11px;border-left:1px solid #343440;padding-left:14px}
+#neon-cue-design .nc-layout{display:grid;grid-template-columns:210px minmax(0,1fr)}
+#neon-cue-design .nc-sidebar{background:#11111c;border-right:1px solid #282836;padding:23px 12px;display:flex;flex-direction:column}
+#neon-cue-design .nc-kicker{font-size:11px;font-weight:650;letter-spacing:1.8px;color:#a6a6b9;text-transform:uppercase}
+#neon-cue-design .nc-settitle{font-size:19px;letter-spacing:-.6px;font-weight:650;margin:5px 0}
+#neon-cue-design .nc-setmeta{font-size:11px;color:#9292a6;margin-bottom:27px}
+#neon-cue-design .nc-songlist{display:grid;gap:6px}
+#neon-cue-design .nc-song{display:grid;grid-template-columns:22px 1fr;gap:4px;padding:14px 9px;border:1px solid transparent;border-radius:6px;min-height:66px;width:100%}
+#neon-cue-design .nc-song:hover{background:#1a1a29}
+#neon-cue-design .nc-song[aria-pressed="true"]{background:#252a1b;border-color:#4e5631}
+#neon-cue-design .nc-songnum{font-size:11px;color:#8c8c9e;padding-top:2px}
+#neon-cue-design .nc-songname{font-size:12px;font-weight:600}
+#neon-cue-design .nc-song[aria-pressed="true"] .nc-songname,#neon-cue-design .nc-song[aria-pressed="true"] .nc-songnum{color:var(--nc-accent)}
+#neon-cue-design .nc-songinfo{font-size:11px;color:#aaaabd;margin-top:5px}
+#neon-cue-design .nc-sidebarfoot{margin-top:auto;padding:24px 7px 0;color:#8c8ca2;font-size:11px}
+#neon-cue-design .nc-sidebarfoot span{color:#69dfb3}
+#neon-cue-design .nc-main{min-width:0;padding:22px 24px 0;background:radial-gradient(ellipse at 95% 0%,#27133955,transparent 58%),#0c0c14}
+#neon-cue-design .nc-toprow{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:24px;flex-wrap:wrap}
+#neon-cue-design .nc-viewlabel{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:1.7px;color:#a6a6b9}
+#neon-cue-design .nc-led{display:inline-block;width:5px;height:5px;border-radius:50%;background:#66edc0}
+#neon-cue-design .nc-lock{display:flex;align-items:center;gap:7px;padding:7px 11px;border:1px solid #414737;border-radius:5px;color:var(--nc-accent);font-size:11px;background:#181d16;min-height:34px}
+#neon-cue-design .nc-lock svg{width:13px;height:13px}
+#neon-cue-design .nc-lock[aria-pressed="false"]{background:#281d32;color:#edaaff;border-color:#634373}
+#neon-cue-design .nc-songhead{display:flex;justify-content:space-between;gap:18px;align-items:flex-end;margin-bottom:23px}
+#neon-cue-design .nc-songtitle{font-size:clamp(27px,4.3vw,48px);line-height:1.05;font-weight:760;letter-spacing:-1.8px;margin:8px 0 12px}
+#neon-cue-design .nc-songdetail{display:flex;gap:9px;align-items:center;color:#a4a4b8;font-size:11px;flex-wrap:wrap}
+#neon-cue-design .nc-songdetail b{font-weight:500;color:#dadbe7;background:#20202d;padding:3px 7px;border-radius:3px}
+#neon-cue-design .nc-art{width:74px;height:74px;flex:none;background:repeating-linear-gradient(135deg,transparent 0 13px,#4de5f044 14px 15px,transparent 16px 24px),linear-gradient(125deg,#183235,#231735 55%,#5f2548);position:relative;overflow:hidden;display:grid;place-items:center;border:1px solid #435266}
+#neon-cue-design .nc-art span{font-size:33px;font-weight:800;font-style:italic;letter-spacing:-5px;color:#dcff77;transform:skew(-9deg);padding-right:5px;text-shadow:4px 3px #de5bcb}
+#neon-cue-design .nc-timeline{position:relative;background:#12121e;border:1px solid #2e2e40;border-radius:7px;padding:14px 15px 10px}
+#neon-cue-design .nc-timelinehead{display:flex;align-items:center;justify-content:space-between;color:#9d9db2;font-size:11px;letter-spacing:1px;margin-bottom:18px}
+#neon-cue-design .nc-file{color:#b2b2c4;font-size:11px;letter-spacing:0}
+#neon-cue-design .nc-wavearea{position:relative;height:148px;margin-top:4px}
+#neon-cue-design .nc-wave{position:absolute;left:0;top:34px;width:100%;height:87px;display:block}
+#neon-cue-design .nc-markers{position:absolute;inset:0;pointer-events:none}
+#neon-cue-design .nc-marker{position:absolute;top:0;height:129px;border-left:1px dashed #494659}
+#neon-cue-design .nc-marker span{position:absolute;top:0;left:4px;font-size:11px;color:#a7a0b8;white-space:nowrap;background:#12121e;padding:0 3px;letter-spacing:.4px}
+#neon-cue-design .nc-playline{position:absolute;top:20px;bottom:5px;left:23.2%;width:1px;background:var(--nc-accent);box-shadow:0 0 9px #d9ff4344;pointer-events:none}
+#neon-cue-design .nc-playline:before{content:"";position:absolute;top:0;left:-4px;border-left:4px solid transparent;border-right:4px solid transparent;border-top:7px solid var(--nc-accent)}
+#neon-cue-design .nc-seek{position:absolute;width:100%;inset:25px 0 0;margin:0;height:115px;opacity:0;cursor:crosshair}
+#neon-cue-design .nc-wavearea:focus-within{outline:1px solid #4ee2ef;outline-offset:3px}
+#neon-cue-design .nc-ruler{display:flex;justify-content:space-between;color:#9693ad;font-size:11px;letter-spacing:0}
+#neon-cue-design .nc-cuesection{margin-top:22px}
+#neon-cue-design .nc-sectionhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:11px}
+#neon-cue-design .nc-helper{color:#89899e;font-size:11px}
+#neon-cue-design .nc-cues{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+#neon-cue-design .nc-cue{position:relative;background:#171722;border:1px solid #323242;border-radius:6px;padding:11px 10px;min-height:99px;display:flex;flex-direction:column;gap:9px;min-width:0;box-shadow:inset 0 2px #767088}
+#neon-cue-design .nc-cue:hover{background:#222230;border-color:#85839b}
+#neon-cue-design .nc-cue[aria-pressed="true"]{background:linear-gradient(135deg,#2a321b,#191e18);border-color:var(--nc-accent);box-shadow:inset 0 2px var(--nc-accent),0 0 22px rgb(217 255 67 / var(--nc-glow))}
+#neon-cue-design .nc-cuekey{display:flex;align-items:center;justify-content:space-between;font-size:11px;color:#9494a8}
+#neon-cue-design .nc-cuekey kbd{font:inherit;color:#c5c4d3;border:1px solid #474354;border-radius:3px;min-width:19px;min-height:18px;text-align:center;background:#20202e}
+#neon-cue-design .nc-cue[aria-pressed="true"] kbd{background:var(--nc-accent);color:#11180a;border-color:var(--nc-accent)}
+#neon-cue-design .nc-cuelabel{font-size:11px;font-weight:650;letter-spacing:.2px;white-space:nowrap}
+#neon-cue-design .nc-cue[aria-pressed="true"] .nc-cuelabel{color:var(--nc-accent)}
+#neon-cue-design .nc-cuetime{font-size:11px;color:#a3a2b8;margin-top:auto}
+#neon-cue-design .nc-transport{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:25px;padding:19px 0;border-top:1px solid #2b2937;flex-wrap:wrap}
+#neon-cue-design .nc-controls{display:flex;gap:8px;align-items:center}
+#neon-cue-design .nc-stop{width:40px;height:44px;background:#1c1b28;border:1px solid #42404e;display:grid;place-items:center;border-radius:5px}
+#neon-cue-design .nc-stop svg{width:13px;height:13px;fill:currentColor}
+#neon-cue-design .nc-play{background:var(--nc-accent);color:#12170b;height:44px;padding:0 22px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;border-radius:5px;min-width:114px;justify-content:center}
+#neon-cue-design .nc-play svg{width:16px;height:16px;fill:currentColor}
+#neon-cue-design .nc-spacelabel{color:#a2a0b2;font-size:11px;letter-spacing:.9px;margin-top:6px;text-align:center}
+#neon-cue-design .nc-timeblock{display:flex;gap:14px;align-items:baseline}
+#neon-cue-design .nc-time{font-size:29px;font-weight:500;letter-spacing:-1.5px;color:#f2f3fa}
+#neon-cue-design .nc-remaining{font-size:11px;color:#a6a4b9}
+#neon-cue-design .nc-footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #2c2939;padding:11px 0;color:#a4a1b7;font-size:11px}
+#neon-cue-design .nc-footstatus{display:flex;gap:7px;align-items:center}
+#neon-cue-design .nc-next b{font-weight:500;color:#d3d1df}
+#neon-cue-design .nc-ipad{border-radius:25px;border:7px solid #23232d;max-width:900px;margin:0 auto;background:#0c0c14}
+#neon-cue-design .nc-ipad .nc-titlebar{height:57px;background:#11111b;padding:0 24px;gap:16px}
+#neon-cue-design .nc-ipad .nc-layout{display:block}
+#neon-cue-design .nc-ipad .nc-sidebar{display:none}
+#neon-cue-design .nc-ipad .nc-main{padding:21px 28px 0}
+#neon-cue-design .nc-ipad .nc-toprow{margin-bottom:14px}
+#neon-cue-design .nc-ipad .nc-songhead{margin-bottom:18px}
+#neon-cue-design .nc-ipad .nc-songtitle{font-size:39px}
+#neon-cue-design .nc-ipad .nc-art{width:65px;height:65px}
+#neon-cue-design .nc-ipad .nc-wavearea{height:114px}
+#neon-cue-design .nc-ipad .nc-wave{height:65px;top:25px}
+#neon-cue-design .nc-ipad .nc-marker{height:98px}
+#neon-cue-design .nc-ipad .nc-seek{height:84px}
+#neon-cue-design .nc-ipad .nc-cues{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#neon-cue-design .nc-ipad .nc-cue{min-height:84px;padding:12px 16px;display:grid;grid-template-columns:1fr auto;gap:4px}
+#neon-cue-design .nc-ipad .nc-cuekey{grid-column:2;grid-row:1/3;align-self:center}
+#neon-cue-design .nc-ipad .nc-cuekey kbd{height:30px;min-width:30px;display:grid;place-items:center;font-size:12px}
+#neon-cue-design .nc-ipad .nc-cuelabel{grid-column:1;font-size:15px}
+#neon-cue-design .nc-ipad .nc-cuetime{grid-column:1;font-size:12px}
+#neon-cue-design .nc-ipad .nc-transport{padding:16px 0;margin-top:18px}
+#neon-cue-design .nc-ipad .nc-play{height:50px;min-width:147px}
+#neon-cue-design .nc-ipad .nc-stop{height:50px;width:50px}
+#neon-cue-design .nc-ipad .nc-spacelabel{display:none}
+#neon-cue-design .nc-ipad .nc-home{height:12px;display:flex;justify-content:center;background:#0c0c14}
+#neon-cue-design .nc-ipad .nc-home:after{content:"";width:100px;height:4px;background:#5d5b6b;border-radius:4px}
+#neon-cue-design .nc-songselect{background:#20202b;color:#e0deed;border:1px solid #434053;border-radius:5px;padding:7px 9px;font-size:11px;max-width:210px;min-height:35px}
+#neon-cue-design .nc-mac .nc-songselect{display:none}
+#neon-cue-design .nc-sessionstatus{min-height:17px;font-size:11px;color:var(--nc-accent);margin-top:9px;letter-spacing:.3px}
+@media(max-width:850px){#neon-cue-design .nc-layout{grid-template-columns:172px minmax(0,1fr)}#neon-cue-design .nc-main{padding:19px 17px 0}#neon-cue-design .nc-cues{grid-template-columns:repeat(3,minmax(0,1fr))}#neon-cue-design .nc-cue{min-height:84px}#neon-cue-design .nc-stage{min-height:850px}#neon-cue-design .nc-helper{display:none}#neon-cue-design .nc-cuekey{gap:5px}}
+@media(max-width:620px){#neon-cue-design .nc-layout{display:block}#neon-cue-design .nc-sidebar{display:none}#neon-cue-design .nc-mac .nc-songselect{display:block}#neon-cue-design .nc-titlebar .nc-project{display:none}#neon-cue-design .nc-titlebar{padding:0 13px}#neon-cue-design .nc-logo{font-size:12px}#neon-cue-design .nc-art{display:none}#neon-cue-design .nc-songtitle,#neon-cue-design .nc-ipad .nc-songtitle{font-size:34px}#neon-cue-design .nc-toprow{margin-bottom:19px}#neon-cue-design .nc-ipad .nc-main{padding:18px 15px 0}#neon-cue-design .nc-ipad .nc-titlebar{padding:0 14px;gap:9px;flex-wrap:wrap;height:auto;min-height:62px;padding-top:12px;padding-bottom:12px}#neon-cue-design .nc-ipad{border-width:4px;border-radius:18px}#neon-cue-design .nc-ipad .nc-songselect{max-width:180px}#neon-cue-design .nc-songselect{font-size:11px;max-width:100%}#neon-cue-design .nc-timeline{padding:12px 10px}#neon-cue-design .nc-file{display:none}#neon-cue-design .nc-marker:nth-child(even) span{display:none}#neon-cue-design .nc-transport{gap:18px}#neon-cue-design .nc-timeblock{gap:9px}#neon-cue-design .nc-time{font-size:26px}#neon-cue-design .nc-remaining{font-size:11px}#neon-cue-design .nc-ipad .nc-cues{grid-template-columns:repeat(2,minmax(0,1fr))}#neon-cue-design .nc-ipad .nc-cue{padding:10px 12px}#neon-cue-design .nc-ipad .nc-cuelabel{font-size:13px}#neon-cue-design .nc-stage{min-height:1090px}#neon-cue-design .nc-lock{min-height:38px}#neon-cue-design .nc-ruler span:nth-child(even){display:none}#neon-cue-design .nc-footer{gap:9px}#neon-cue-design .nc-cue{padding:10px 8px}#neon-cue-design .nc-kicker{font-size:11px}#neon-cue-design .nc-ipad .nc-play{min-width:120px}#neon-cue-design .nc-ipad .nc-cuekey kbd{min-width:23px}#neon-cue-design .nc-viewlabel{font-size:11px;letter-spacing:1px}}
+@media(prefers-reduced-motion:reduce){#neon-cue-design *{transition:none!important}}
+</style>
+<script>
+(() => {
+const root = document.getElementById('neon-cue-design');
+const songs = [
+ {name:'NIGHT RUNNER',artist:'NEON DISTRICT',bpm:128,key:'F♯m',duration:224},
+ {name:'GLASS HEARTS',artist:'NEON DISTRICT',bpm:112,key:'Am',duration:238},
+ {name:'AFTER HOURS',artist:'NEON DISTRICT',bpm:120,key:'Dm',duration:211},
+ {name:'ELECTRIC SKY',artist:'NEON DISTRICT',bpm:136,key:'Bm',duration:246}
+];
+const cues = [{name:'INTRO',time:0},{name:'VERSE',time:18},{name:'CHORUS',time:52},{name:'BRIDGE',time:100},{name:'SOLO',time:130},{name:'OUTRO',time:188}];
+const states = new Map();
+const fmt = t => `${String(Math.floor(t/60)).padStart(2,'0')}:${String(Math.floor(t%60)).padStart(2,'0')}`;
+const icon = (name) => `<i data-lucide="${name}" aria-hidden="true"></i>`;
+const saved = window.openai?.widgetState?.privateContent?.neonCue || {};
+root.querySelectorAll('.nc-app').forEach(app => {
+ const platform = app.dataset.platform, ipad = platform === 'ipad';
+ const prior = saved[platform] || {};
+ const state = {song:0,time:52,playing:false,locked:true,accent:'#d9ff43',glow:.13,...prior};
+ if(!Number.isInteger(state.song)||!songs[state.song])state.song=0;
+ if(!Number.isFinite(state.time))state.time=52;
+ state.time=Math.min(songs[state.song].duration,Math.max(0,state.time));
+ states.set(platform,state);
+ app.innerHTML = `
+ <header class="nc-titlebar">
+ ${ipad?'':'<div class="nc-dots" aria-hidden="true"><span></span><span></span><span></span></div>'}
+ <div class="nc-logo">NEON<em>//</em>CUE</div>
+ ${ipad?'<select class="nc-songselect cursor-interaction" aria-label="Setlist song"></select>':'<div class="nc-project">LIVE PLAYBACK / BANGKOK NIGHTS</div>'}
+ </header>
+ <div class="nc-layout">
+ <aside class="nc-sidebar"><div class="nc-kicker">TONIGHT’S SETLIST</div><div class="nc-settitle">Bangkok nights</div><div class="nc-setmeta nc-mono">04 SONGS · 15:19</div><div class="nc-songlist">${songs.map((s,i)=>`<button class="nc-song cursor-interaction" data-song="${i}" aria-pressed="${i===state.song}"><span class="nc-songnum nc-mono">0${i+1}</span><span><span class="nc-songname">${s.name}</span><div class="nc-songinfo nc-mono">${s.bpm} BPM / ${fmt(s.duration)}</div></span></button>`).join('')}</div><div class="nc-sidebarfoot"><span>●</span> All files available offline</div></aside>
+ <main class="nc-main">
+ <div class="nc-toprow"><span class="nc-viewlabel"><span class="nc-led"></span>${ipad?'PERFORMANCE MODE':'LIVE CONTROL DESK'}</span>${ipad?'':'<select class="nc-songselect cursor-interaction" aria-label="Setlist song"></select>'}<button class="nc-lock cursor-interaction" aria-pressed="true">${icon('lock-keyhole')}<span>STAGE LOCK</span></button></div>
+ <div class="nc-songhead"><div><div class="nc-kicker nc-artist">NEON DISTRICT / BACKING TRACK</div><div class="nc-songtitle">NIGHT RUNNER</div><div class="nc-songdetail"><b class="nc-bpm nc-mono">128 BPM</b><b class="nc-key nc-mono">F♯m</b><span class="nc-duration nc-mono">03:44</span><span>WAV · STEREO</span></div></div><div class="nc-art" aria-hidden="true"><span>NR</span></div></div>
+ <section class="nc-timeline" aria-label="Single audio file timeline">
+ <div class="nc-timelinehead"><span>TIMELINE / 01</span><span class="nc-file nc-mono">night_runner_backing.wav</span></div>
+ <div class="nc-wavearea"><svg class="nc-wave" role="img" aria-label="Illustrative audio waveform with cue markers" preserveAspectRatio="none" viewBox="0 0 720 90"></svg><div class="nc-markers"></div><div class="nc-playline"></div><input class="nc-seek" type="range" min="0" max="224" value="52" step="0.1" aria-label="Playback position" /></div>
+ <div class="nc-ruler nc-mono"></div>
+ </section>
+ <section class="nc-cuesection" aria-label="Hot cue shortcuts"><div class="nc-sectionhead"><span class="nc-kicker">HOT CUES</span><span class="nc-helper">${ipad?'TAP A PAD TO JUMP + PLAY':'KEYS 1–6 / JUMP + PLAY'}</span></div><div class="nc-cues">${cues.map((c,i)=>`<button class="nc-cue cursor-interaction" data-cue="${i}" aria-label="Play from ${c.name}, ${fmt(c.time)}. Shortcut ${i+1}" aria-pressed="${i===2}"><span class="nc-cuekey nc-mono"><kbd>${i+1}</kbd></span><span class="nc-cuelabel">${c.name}</span><span class="nc-cuetime nc-mono">${fmt(c.time)}.0</span></button>`).join('')}</div><div class="nc-sessionstatus nc-mono" aria-live="polite">CHORUS SELECTED / READY</div></section>
+ <section class="nc-transport" aria-label="Playback controls"><div><div class="nc-controls"><button class="nc-stop cursor-interaction" aria-label="Stop and return to start">${icon('square')}</button><button class="nc-play cursor-interaction" aria-label="Play"><span class="nc-playicon">${icon('play')}</span><span class="nc-playlabel">PLAY</span></button></div><div class="nc-spacelabel nc-mono">SPACE / PLAY–PAUSE</div></div><div class="nc-timeblock"><span class="nc-time nc-mono">00:52<span>.0</span></span><span class="nc-remaining nc-mono">−02:52 LEFT</span></div></section>
+ <footer class="nc-footer"><span class="nc-footstatus"><span class="nc-led"></span><span>OUTPUT 1–2 · STEREO</span></span><span class="nc-next">UP NEXT <b>GLASS HEARTS</b> / MANUAL</span></footer>
+ </main></div>${ipad?'<div class="nc-home" aria-hidden="true"></div>':''}`;
+ const q = sel => app.querySelector(sel);
+ const picker = q('.nc-songselect');
+ picker.innerHTML = songs.map((s,i)=>`<option value="${i}">${String(i+1).padStart(2,'0')} / ${s.name}</option>`).join('');
+ const wave = q('.nc-wave');
+ function buildWave(){
+  const total = songs[state.song].duration;
+  const bars=Array.from({length:180},(_,i)=>{
+   const n=(Math.sin(i*17.21+state.song*8)*43758.5453)%1;
+   const phrase = (i<14?.35:i<42?.6:i<79?1:i<105?.5:i<145?.9:.45);
+   const h=8+Math.abs(n)*66*phrase;
+   const played=i/180<=state.time/total;
+   return `<rect x="${i*4}" y="${45-h/2}" width="2.8" height="${h}" rx=".5" fill="${played?'#bce735':'#3bd1e2'}" opacity="${played?.9:.75}"/>`;
+  });
+  wave.innerHTML=bars.join('');
+  q('.nc-markers').innerHTML = cues.map((c,i)=>`<div class="nc-marker" style="left:${c.time/total*100}%"><span>${i+1} ${c.name}</span></div>`).join('');
+  q('.nc-ruler').innerHTML = [0,.2,.4,.6,.8,1].map(f=>`<span>${fmt(total*f)}</span>`).join('');
+ }
+ function render(){
+  const song=songs[state.song];
+  state.time=Math.max(0,Math.min(song.duration,state.time));
+  app.style.setProperty('--nc-accent',state.accent);app.style.setProperty('--nc-glow',state.glow);
+  q('.nc-songtitle').textContent=song.name;
+  q('.nc-bpm').textContent=`${song.bpm} BPM`;q('.nc-key').textContent=song.key;
+  q('.nc-duration').textContent=fmt(song.duration);
+  q('.nc-art span').textContent=song.name.split(' ').map(x=>x[0]).join('');
+  q('.nc-file').textContent=song.name.toLowerCase().replaceAll(' ','_')+'_backing.wav';
+  q('.nc-playline').style.left=`${state.time/song.duration*100}%`;
+  q('.nc-seek').max=song.duration;q('.nc-seek').value=state.time;
+  q('.nc-seek').setAttribute('aria-valuetext',fmt(state.time));
+  q('.nc-time').textContent=fmt(state.time)+'.'+Math.floor((state.time%1)*10);
+  q('.nc-remaining').textContent=`−${fmt(song.duration-state.time)} LEFT`;
+  q('.nc-playlabel').textContent=state.playing?'PAUSE':'PLAY';
+  q('.nc-play').setAttribute('aria-label',state.playing?'Pause':'Play');
+  q('.nc-play').setAttribute('aria-pressed',String(state.playing));
+  q('.nc-playicon').innerHTML=icon(state.playing?'pause':'play');
+  q('.nc-lock').setAttribute('aria-pressed',String(state.locked));
+  q('.nc-lock span').textContent=state.locked?'STAGE LOCK':'EDIT MODE';
+  const active=Math.max(0,cues.findLastIndex(c=>c.time<=state.time));
+  app.querySelectorAll('.nc-cue').forEach((el,i)=>el.setAttribute('aria-pressed',String(i===active)));
+  app.querySelectorAll('.nc-song').forEach(el=>el.setAttribute('aria-pressed',String(Number(el.dataset.song)===state.song)));
+  picker.value=state.song;
+  q('.nc-next b').textContent=songs[(state.song+1)%songs.length].name;
+  buildWave();
+  if(globalThis.lucide)lucide.createIcons({attrs:{width:16,height:16}});
+ }
+ function save(){
+  const snapshot=Object.fromEntries([...states].map(([k,v])=>[k,{...v,playing:false}]));
+  window.openai?.setWidgetState?.({modelContent:{design:'NEON//CUE',platforms:['Mac','iPad'],accent:state.accent,singleAudioFile:true,cueShortcuts:true},privateContent:{neonCue:snapshot}})?.catch(()=>{});
+ }
+ function announce(text){q('.nc-sessionstatus').textContent=text;}
+ function jump(i){state.time=cues[i].time;state.playing=true;render();announce(`${cues[i].name} / JUMP + PLAY`);save();}
+ function changeSong(index){state.song=index;state.time=0;state.playing=false;render();announce('INTRO SELECTED / READY');save();}
+ q('.nc-lock').addEventListener('click',()=>{state.locked=!state.locked;render();announce(state.locked?'STAGE LOCK / CUE PADS ACTIVE':'EDIT MODE / TIMELINE UNLOCKED');save();});
+ app.querySelectorAll('.nc-cue').forEach((el,i)=>el.addEventListener('click',()=>jump(i)));
+ app.querySelectorAll('.nc-song').forEach(el=>el.addEventListener('click',()=>changeSong(Number(el.dataset.song))));
+ picker.addEventListener('change',()=>changeSong(Number(picker.value)));
+ q('.nc-play').addEventListener('click',()=>{if(state.time>=songs[state.song].duration)state.time=0;state.playing=!state.playing;render();announce(state.playing?'PLAYING / TIMELINE ACTIVE':'PAUSED / POSITION HELD');save();});
+ q('.nc-stop').addEventListener('click',()=>{state.playing=false;state.time=0;render();announce('STOPPED / INTRO READY');save();});
+ q('.nc-seek').addEventListener('input',e=>{if(state.locked){e.target.value=state.time;announce('STAGE LOCK / USE CUE PADS TO JUMP');return;}state.time=Number(e.target.value);render();});
+ q('.nc-seek').addEventListener('change',()=>save());
+ let last=0;
+ function tick(now){
+  if(!app.closest('[data-variant]').hidden&&state.playing&&last){state.time+=(now-last)/1000;if(state.time>=songs[state.song].duration){state.time=songs[state.song].duration;state.playing=false;announce('SONG ENDED / NEXT SONG READY');}render();}
+  last=now;
+ }
+ const timer=setInterval(()=>{if(!root.isConnected){clearInterval(timer);return;}tick(performance.now());},100);
+ app.addEventListener('keydown',e=>{
+  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(/^[1-6]$/.test(e.key)){e.preventDefault();jump(Number(e.key)-1);}
+  if(e.code==='Space'){e.preventDefault();q('.nc-play').click();}
+ });
+ render();
+ if(globalThis.Tweak){const tweak=new Tweak({container:app,onChange:render});tweak.addColorPicker(state,'accent',{label:'Neon accent',reference:'--nc-accent'});tweak.addSlider(state,'glow',{label:'Cue glow',min:0,max:.5,step:.01,reference:'--nc-glow'});}
+});
+window.addEventListener('openai:set_globals',event=>{
+ const incoming=event.detail?.globals?.widgetState?.privateContent?.neonCue;
+ if(!incoming)return;
+ root.querySelectorAll('.nc-app').forEach(app=>{const s=states.get(app.dataset.platform),p=incoming[app.dataset.platform];if(p&&s&&typeof p.accent==='string'){s.accent=p.accent;app.style.setProperty('--nc-accent',p.accent);}});
+});
+})();
+</script>

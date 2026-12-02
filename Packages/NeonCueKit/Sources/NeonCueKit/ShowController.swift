@@ -1,0 +1,526 @@
+import Foundation
+import Observation
+
+/// The single source of truth for the live show: library, transport, cues, stage lock.
+///
+/// Live-safety rules:
+/// - Stage Lock (default on) allows cue pads + transport only; seeking and editing are blocked.
+/// - Selecting another song while playing *arms* it as UP NEXT instead of cutting the music.
+/// - When a song ends, the armed (or following) song is loaded but not started.
+@MainActor
+@Observable
+public final class ShowController {
+    public private(set) var library: LibraryDocument
+    public private(set) var currentSongID: UUID?
+    public private(set) var armedSongID: UUID?
+    public private(set) var currentTime: TimeInterval = 0
+    public private(set) var isPlaying = false
+    public private(set) var isLocked = true
+    public private(set) var status = "READY"
+    public private(set) var peaks: [Float] = []
+    public private(set) var isImporting = false
+    public private(set) var isAnalyzingTempo = false
+    /// 1…beatsPerBar while a count-in is sounding, else nil.
+    public private(set) var countInBeat: Int?
+    public private(set) var outputName = "SYSTEM OUTPUT"
+    /// Routing actually in effect (e.g. "MUSIC 1–2 · CLICK 3–4"), refreshed from the engine.
+    public private(set) var outputPlan = OutputRouter.plan(route: .withMusic, deviceChannels: 2)
+
+    @ObservationIgnored private let engine: PlaybackEngine
+    @ObservationIgnored private let store: LibraryStore
+    @ObservationIgnored private var ticker: Task<Void, Never>?
+    @ObservationIgnored private var peaksTask: Task<Void, Never>?
+
+    public init(engine: PlaybackEngine, store: LibraryStore) {
+        self.engine = engine
+        self.store = store
+        do {
+            library = try store.load()
+        } catch {
+            library = LibraryDocument()
+            status = "LIBRARY UNREADABLE / STARTED EMPTY"
+        }
+        engine.onFinished = { [weak self] in self?.handleSongFinished() }
+        engine.onInterrupted = { [weak self] in self?.handleInterruption() }
+        applyOutputConfig()
+        if let first = library.songs.first { load(songID: first.id, announce: false) }
+    }
+
+    // MARK: - Derived state
+
+    public var currentSong: Song? {
+        library.songs.first { $0.id == currentSongID }
+    }
+
+    public var duration: TimeInterval { currentSong?.duration ?? 0 }
+    public var remaining: TimeInterval { max(0, duration - currentTime) }
+    public var progress: Double { duration > 0 ? min(1, currentTime / duration) : 0 }
+
+    public var currentGrid: BarGrid? { currentSong?.grid }
+
+    /// "BAR 28.3" style position, when the song has a tempo.
+    public var barPosition: (bar: Int, beat: Int)? {
+        currentGrid?.position(at: currentTime)
+    }
+
+    public var activeCueIndex: Int? {
+        guard let song = currentSong else { return nil }
+        return CueRules.activeIndex(in: song.cues, at: currentTime)
+    }
+
+    /// The song that will load after this one, and whether it was explicitly armed.
+    public var upNext: (song: Song, armed: Bool)? {
+        if let armed = library.songs.first(where: { $0.id == armedSongID }) { return (armed, true) }
+        guard let index = library.songs.firstIndex(where: { $0.id == currentSongID }),
+              index + 1 < library.songs.count else { return nil }
+        return (library.songs[index + 1], false)
+    }
+
+    public func refreshOutputName() {
+        outputName = engine.outputDeviceName.uppercased()
+        outputPlan = engine.outputPlan
+    }
+
+    /// True when a click is enabled but shares the music outputs (would reach the PA).
+    public var clickSharesMusicOutputs: Bool {
+        (settings.metronome || settings.countIn) && outputPlan.clickEnabled && !(settings.clickRoute ?? .withMusic).isIsolated
+    }
+
+    // MARK: - Output routing (setup — only while stopped)
+
+    public func setClickRoute(_ route: ClickRoute) {
+        guard guardStopped() else { return }
+        var s = settings
+        s.clickRoute = route
+        library.settings = s
+        persist()
+        applyOutputConfig()
+        status = outputPlan.warning ?? "OUTPUT / \(outputPlan.summary)"
+    }
+
+    /// nil = follow the system default output (macOS).
+    public func setOutputDevice(uid: String?) {
+        guard guardStopped() else { return }
+        var s = settings
+        s.outputDeviceUID = uid
+        library.settings = s
+        persist()
+        applyOutputConfig()
+        status = outputPlan.warning ?? "OUTPUT / \(outputName) · \(outputPlan.summary)"
+    }
+
+    /// Hardware changed (interface plugged/unplugged, iPad route change).
+    public func outputsChanged() {
+        if !isPlaying { engine.reapplyOutput() }
+        refreshOutputName()
+        if let warning = outputPlan.warning { status = warning }
+    }
+
+    private func applyOutputConfig() {
+        let s = settings
+        engine.outputConfig = OutputConfig(deviceUID: s.outputDeviceUID, clickRoute: s.clickRoute ?? .withMusic)
+        refreshOutputName()
+    }
+
+    private func guardStopped() -> Bool {
+        if isPlaying { status = "STOP PLAYBACK TO CHANGE OUTPUTS" }
+        return !isPlaying
+    }
+
+    // MARK: - Transport
+
+    /// Jump + play. Count-in only applies when starting from silence — a jump while the
+    /// band is already playing must never insert a gap.
+    public func triggerCue(at index: Int) {
+        guard let song = currentSong, song.cues.indices.contains(index) else { return }
+        let cue = song.cues[index]
+        let countIn = !isPlaying && settings.countIn
+        do {
+            try engine.seek(to: cue.time, play: true, countIn: countIn)
+            setPlaying(true)
+            currentTime = cue.time
+            status = countIn ? "COUNT-IN → \(cue.name.uppercased())" : "\(cue.name.uppercased()) / JUMP + PLAY"
+        } catch {
+            fail(error)
+        }
+    }
+
+    public func togglePlay() {
+        guard currentSong != nil else { return }
+        if isPlaying {
+            engine.pause()
+            setPlaying(false)
+            currentTime = engine.currentTime
+            status = "PAUSED / POSITION HELD"
+        } else {
+            do {
+                try engine.play(countIn: settings.countIn)
+                setPlaying(true)
+                status = settings.countIn ? "COUNT-IN / \(engine.clickPlan.countInBeats) BEATS → PLAY" : "PLAYING / TIMELINE ACTIVE"
+            } catch {
+                fail(error)
+            }
+        }
+    }
+
+    // MARK: - Metronome & count-in (performance controls — allowed under Stage Lock)
+
+    public var settings: ShowSettings { library.settings ?? ShowSettings() }
+
+    public func toggleMetronome() {
+        var s = settings
+        s.metronome.toggle()
+        library.settings = s
+        persist()
+        if s.metronome && currentGrid == nil {
+            status = "METRONOME ON / NEEDS BPM — USE AUTO BPM"
+        } else {
+            status = s.metronome ? "METRONOME ON" : "METRONOME OFF"
+        }
+    }
+
+    public func toggleCountIn() {
+        var s = settings
+        s.countIn.toggle()
+        library.settings = s
+        persist()
+        let beats = currentSong?.beatsPerBar ?? 4
+        let numbers = (1...beats).map(String.init).joined(separator: "-")
+        status = s.countIn ? "COUNT-IN ON / \(numbers) BEFORE PLAY" : "COUNT-IN OFF"
+    }
+
+    public func setClickVolume(_ volume: Float) {
+        var s = settings
+        s.clickVolume = max(0, min(1, volume))
+        library.settings = s
+        persist()
+    }
+
+    /// Keeps the engine's click plan in sync with the song grid + settings.
+    private func applyClickPlan() {
+        let s = settings
+        engine.clickPlan = ClickPlan(metronome: s.metronome, countIn: s.countIn,
+                                     grid: currentGrid, volume: s.clickVolume)
+    }
+
+    public func stop() {
+        guard let song = currentSong else { return }
+        engine.stop()
+        setPlaying(false)
+        currentTime = 0
+        let first = song.cues.first?.name.uppercased() ?? "START"
+        status = "STOPPED / \(first) READY"
+    }
+
+    /// Returns false (and explains why) when Stage Lock blocks seeking.
+    @discardableResult
+    public func seek(to time: TimeInterval) -> Bool {
+        guard currentSong != nil else { return false }
+        guard !isLocked else {
+            status = "STAGE LOCK / USE CUE PADS TO JUMP"
+            return false
+        }
+        let clamped = min(max(0, time), duration)
+        do {
+            try engine.seek(to: clamped, play: isPlaying)
+            currentTime = clamped
+        } catch {
+            fail(error)
+        }
+        return true
+    }
+
+    public func toggleLock() {
+        isLocked.toggle()
+        status = isLocked ? "STAGE LOCK / CUE PADS ACTIVE" : "EDIT MODE / TIMELINE UNLOCKED"
+    }
+
+    // MARK: - Song selection
+
+    public func select(songID: UUID) {
+        guard songID != currentSongID else {
+            if armedSongID != nil { armedSongID = nil; status = "UP NEXT CLEARED" }
+            return
+        }
+        if isPlaying {
+            armedSongID = (armedSongID == songID) ? nil : songID
+            let name = library.songs.first { $0.id == songID }?.title.uppercased() ?? "SONG"
+            status = armedSongID == nil ? "UP NEXT CLEARED" : "\(name) ARMED / LOADS AFTER THIS SONG"
+        } else {
+            load(songID: songID, announce: true)
+        }
+    }
+
+    private func load(songID: UUID, announce: Bool) {
+        guard let song = library.songs.first(where: { $0.id == songID }) else { return }
+        setPlaying(false)
+        currentSongID = songID
+        if armedSongID == songID { armedSongID = nil }
+        currentTime = 0
+        peaks = store.cachedPeaks(for: song) ?? []
+        do {
+            try engine.load(url: store.audioURL(for: song))
+            if announce { status = "\(song.cues.first?.name.uppercased() ?? "START") SELECTED / READY" }
+        } catch {
+            status = "FILE MISSING / RE-IMPORT \(song.title.uppercased())"
+        }
+        if peaks.isEmpty { rebuildPeaks(for: song) }
+        applyClickPlan()
+        refreshOutputName()
+    }
+
+    private func rebuildPeaks(for song: Song) {
+        peaksTask?.cancel()
+        let store = self.store
+        peaksTask = Task { [weak self] in
+            let result = await Task.detached(priority: .utility) { try? store.peaks(for: song) }.value
+            guard !Task.isCancelled, let self, self.currentSongID == song.id, let result else { return }
+            self.peaks = result
+        }
+    }
+
+    // MARK: - Cue editing (edit mode only)
+
+    /// Adds a cue at the playhead, snapped to the nearest bar line when the song has a grid.
+    public func addCueAtPlayhead() {
+        guard guardEditable(), let song = currentSong else { return }
+        var time = currentTime
+        if let grid = song.grid {
+            let snapped = grid.nearestDownbeat(to: time)
+            if snapped >= 0, snapped <= song.duration { time = snapped }
+        }
+        do throws(CueRules.AddError) {
+            let result = try CueRules.adding(to: song.cues, at: time, duration: song.duration)
+            mutateCurrentSong { $0.cues = result.cues }
+            let bar = song.grid.map { " · BAR \($0.position(at: time).bar)" } ?? ""
+            status = "\(result.added.name) ADDED / \(TimeFormat.withTenths(result.added.time))\(bar)"
+        } catch {
+            switch error {
+            case .limitReached: status = "CUE LIMIT / MAX \(CueRules.maxCues) PER SONG"
+            case .tooClose(let existing): status = "TOO CLOSE TO \(existing.uppercased())"
+            case .outOfRange: status = "PLAYHEAD OUT OF RANGE"
+            }
+        }
+    }
+
+    public func renameCue(id: UUID, to name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard guardEditable(), !trimmed.isEmpty else { return }
+        mutateCurrentSong { song in
+            if let i = song.cues.firstIndex(where: { $0.id == id }) { song.cues[i].name = trimmed }
+        }
+    }
+
+    /// Moves a cue to the current playhead (e.g. to fine-tune its position by ear).
+    public func moveCueToPlayhead(id: UUID) {
+        guard guardEditable() else { return }
+        let time = currentTime
+        mutateCurrentSong { song in
+            guard let i = song.cues.firstIndex(where: { $0.id == id }) else { return }
+            song.cues[i].time = time
+            song.cues = CueRules.sorted(song.cues)
+        }
+        status = "CUE MOVED / \(TimeFormat.withTenths(time))"
+    }
+
+    public func deleteCue(id: UUID) {
+        guard guardEditable() else { return }
+        mutateCurrentSong { $0.cues.removeAll { $0.id == id } }
+        status = "CUE REMOVED"
+    }
+
+    // MARK: - Tempo & bar grid (edit mode only)
+
+    /// AUTO BPM: detects tempo + downbeat for a song and builds its bar grid.
+    public func detectTempo(songID: UUID? = nil) async {
+        guard guardEditable(), !isAnalyzingTempo,
+              let id = songID ?? currentSongID,
+              let song = library.songs.first(where: { $0.id == id }) else { return }
+        isAnalyzingTempo = true
+        defer { isAnalyzingTempo = false }
+        status = "ANALYZING TEMPO / \(song.title.uppercased())…"
+
+        let url = store.audioURL(for: song)
+        let beats = song.beatsPerBar ?? 4
+        let estimate: TempoEstimate?
+        do {
+            estimate = try await Task.detached(priority: .userInitiated) {
+                try TempoAnalyzer.analyze(url: url, beatsPerBar: beats)
+            }.value
+        } catch {
+            status = "TEMPO FAILED / \(error.localizedDescription.uppercased())"
+            return
+        }
+        guard let estimate, let i = library.songs.firstIndex(where: { $0.id == id }) else {
+            status = "NO CLEAR BEAT FOUND / ENTER BPM MANUALLY"
+            return
+        }
+        library.songs[i].apply(estimate)
+        persist()
+        let bpmText = estimate.bpm.rounded() == estimate.bpm ? "\(Int(estimate.bpm))" : String(format: "%.2f", estimate.bpm)
+        let confidence = Int((estimate.confidence * 100).rounded())
+        let caution = estimate.confidence < TempoAnalyzer.minimumConfidence ? " — CHECK BY EAR" : ""
+        status = "\(bpmText) BPM · \(estimate.beatsPerBar)/4 · BAR 1 @ \(TimeFormat.withTenths(estimate.downbeatOffset)) · \(confidence)%\(caution)"
+    }
+
+    /// Re-anchors bar 1 to the playhead (fixes a wrongly detected downbeat).
+    public func setDownbeatAtPlayhead() {
+        guard guardEditable(), let song = currentSong else { return }
+        guard let grid = song.grid else {
+            status = "SET BPM FIRST / USE AUTO BPM"
+            return
+        }
+        // Keep the offset inside the first bar so bar numbering starts near the top of the file.
+        let offset = currentTime - (currentTime / grid.barLength).rounded(.down) * grid.barLength
+        let barsBefore = Int((currentTime / grid.barLength).rounded(.down))
+        mutateCurrentSong { $0.downbeatOffset = offset }
+        status = "BAR GRID ANCHORED / BAR \(barsBefore + 1) @ \(TimeFormat.withTenths(currentTime))"
+    }
+
+    // MARK: - Library editing (edit mode only)
+
+    public func updateSong(id: UUID, title: String, artist: String, bpm: Double?, key: String?, beatsPerBar: Int? = nil) {
+        guard guardEditable(), let i = library.songs.firstIndex(where: { $0.id == id }) else { return }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespaces)
+        library.songs[i].title = trimmedTitle.isEmpty ? library.songs[i].title : trimmedTitle
+        library.songs[i].artist = artist.trimmingCharacters(in: .whitespaces)
+        library.songs[i].bpm = bpm.flatMap { $0 > 0 ? $0 : nil }
+        if let beatsPerBar { library.songs[i].beatsPerBar = max(1, min(12, beatsPerBar)) }
+        let trimmedKey = key?.trimmingCharacters(in: .whitespaces)
+        library.songs[i].key = (trimmedKey?.isEmpty ?? true) ? nil : trimmedKey
+        persist()
+    }
+
+    public func moveSongs(from source: IndexSet, to destination: Int) {
+        guard guardEditable() else { return }
+        // Same semantics as SwiftUI's `move(fromOffsets:toOffset:)`, without importing SwiftUI.
+        let moving = source.map { library.songs[$0] }
+        let insertAt = destination - source.filter { $0 < destination }.count
+        for index in source.sorted(by: >) { library.songs.remove(at: index) }
+        library.songs.insert(contentsOf: moving, at: min(max(0, insertAt), library.songs.count))
+        persist()
+    }
+
+    public func deleteSong(id: UUID) {
+        guard guardEditable(), let song = library.songs.first(where: { $0.id == id }) else { return }
+        let wasCurrent = id == currentSongID
+        if wasCurrent { engine.unload(); setPlaying(false) }
+        library.songs.removeAll { $0.id == id }
+        if armedSongID == id { armedSongID = nil }
+        store.delete(song)
+        persist()
+        if wasCurrent {
+            currentSongID = nil
+            peaks = []
+            if let first = library.songs.first { load(songID: first.id, announce: true) }
+        }
+        status = "\(song.title.uppercased()) REMOVED"
+    }
+
+    /// Import is allowed under Stage Lock: it only appends to the setlist and never touches playback.
+    public func importFiles(_ urls: [URL]) async {
+        guard !urls.isEmpty else { return }
+        isImporting = true
+        defer { isImporting = false }
+        status = "IMPORTING \(urls.count) FILE(S)…"
+
+        let store = self.store
+        var imported: [Song] = []
+        var failed: [String] = []
+        for url in urls {
+            do {
+                let song = try await Task.detached(priority: .userInitiated) { try store.importAudio(from: url) }.value
+                imported.append(song)
+            } catch {
+                failed.append(url.lastPathComponent)
+            }
+        }
+        library.songs.append(contentsOf: imported)
+        persist()
+        if currentSongID == nil, let first = imported.first { load(songID: first.id, announce: false) }
+        status = failed.isEmpty
+            ? "IMPORTED \(imported.count) TRACK(S) / OFFLINE READY"
+            : "IMPORTED \(imported.count) / FAILED: \(failed.joined(separator: ", "))"
+    }
+
+    // MARK: - Engine events
+
+    private func handleSongFinished() {
+        setPlaying(false)
+        currentTime = duration
+        if let next = upNext {
+            load(songID: next.song.id, announce: false)
+            status = "SONG ENDED / \(next.song.title.uppercased()) READY"
+        } else {
+            status = "SET COMPLETE"
+        }
+    }
+
+    private func handleInterruption() {
+        setPlaying(false)
+        currentTime = engine.currentTime
+        refreshOutputName()
+        status = outputPlan.warning.map { "PAUSED / \($0)" } ?? "OUTPUT CHANGED / PAUSED — PRESS PLAY"
+    }
+
+    /// iPad audio-session interruption (phone/FaceTime/Siri): hold position, never auto-resume.
+    public func systemInterrupted() {
+        guard isPlaying else { return }
+        engine.pause()
+        setPlaying(false)
+        currentTime = engine.currentTime
+        status = "AUDIO INTERRUPTED / PRESS PLAY TO RESUME"
+    }
+
+    // MARK: - Helpers
+
+    private func setPlaying(_ playing: Bool) {
+        isPlaying = playing
+        ticker?.cancel()
+        ticker = nil
+        countInBeat = nil
+        guard playing else { return }
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                self.currentTime = self.engine.currentTime
+                self.updateCountInBeat()
+                try? await Task.sleep(for: .milliseconds(20))
+            }
+        }
+    }
+
+    private func updateCountInBeat() {
+        let remaining = engine.countInRemaining
+        guard remaining > 0 else {
+            if countInBeat != nil { countInBeat = nil }
+            return
+        }
+        let plan = engine.clickPlan
+        let beatsLeft = Int((remaining / plan.countInBeatLength - 1e-6).rounded(.up))
+        let beat = min(plan.countInBeats, max(1, plan.countInBeats - beatsLeft + 1))
+        if countInBeat != beat { countInBeat = beat }
+    }
+
+    private func guardEditable() -> Bool {
+        if isLocked { status = "STAGE LOCK / UNLOCK TO EDIT" }
+        return !isLocked
+    }
+
+    private func mutateCurrentSong(_ body: (inout Song) -> Void) {
+        guard let i = library.songs.firstIndex(where: { $0.id == currentSongID }) else { return }
+        body(&library.songs[i])
+        persist()
+    }
+
+    /// Saves the library and re-syncs the click plan (grid or settings may have changed).
+    private func persist() {
+        applyClickPlan()
+        do { try store.save(library) } catch { fail(error) }
+    }
+
+    private func fail(_ error: Error) {
+        setPlaying(false)
+        status = "ERROR / \(error.localizedDescription.uppercased())"
+    }
+}

@@ -1,0 +1,24 @@
+#if DEBUG
+import Foundation
+import NeonCueKit
+
+/// DEBUG-only launch arguments for headless checks (simctl / CI screenshots), e.g.
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugCountInPlay YES -debugMetronome YES
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugOutputSheet YES
+/// Never compiled into release builds.
+@MainActor
+enum DebugLaunchHooks {
+    static func run(_ show: ShowController, ui: UIState) async {
+        let defaults = UserDefaults.standard
+        try? await Task.sleep(for: .milliseconds(600))
+        if defaults.bool(forKey: "debugEditMode"), show.isLocked { show.toggleLock() }
+        if defaults.bool(forKey: "debugMetronome"), !show.settings.metronome { show.toggleMetronome() }
+        if defaults.bool(forKey: "debugOutputSheet") { ui.isOutputSheetPresented = true }
+        if defaults.bool(forKey: "debugCountInPlay") {
+            if !show.settings.countIn { show.toggleCountIn() }
+            show.togglePlay()
+        }
+    }
+}
+#endif

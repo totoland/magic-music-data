@@ -18,13 +18,18 @@ struct NeonCueApp: App {
         #endif
         let root = (try? LibraryStore.defaultRoot())
             ?? FileManager.default.temporaryDirectory.appending(path: "NeonCue")
-        _show = State(initialValue: ShowController(engine: AudioEnginePlayer(), store: LibraryStore(root: root)))
+        let show = ShowController(engine: AudioEnginePlayer(), store: LibraryStore(root: root))
+        // On-device AI stem split, when the build bundles Models/HTDemucs6s (see tools/coreml).
+        if let model = StemModel.bundledURL() {
+            show.stemSeparator = DemucsSeparator(network: CoreMLDemucsNetwork(modelURL: model))
+        }
+        _show = State(initialValue: show)
     }
 
     var body: some Scene {
         #if os(macOS)
         // Single window: one audio engine, one show.
-        Window("NEON//CUE", id: "main") {
+        Window("TOTOLAND//MIXZA", id: "main") {
             content
         }
         .windowStyle(.hiddenTitleBar)

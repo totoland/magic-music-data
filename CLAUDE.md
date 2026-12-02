@@ -32,7 +32,13 @@ Click-routing check on a real audio interface (macOS only; prints automated chec
 cd Packages/NeonCueKit && swift run -c release NeonCueHardwareCheck "<device name substring>" 3   # or 5, 7… or split
 ```
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`.
+On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it and AI SPLIT is disabled):
+
+```bash
+~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py && xcodegen generate
+```
+
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`).
 
 ## Architecture
 
@@ -58,6 +64,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - Mute/unmute is allowed under lock: it's a live control, Mac keys `Q`–`I`.
   - Attaching or removing stems needs edit mode and playback stopped.
   - A missing stem file falls back to the full mix.
+  - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
 
 ### Audio engine (`PlaybackEngine.swift`)
 
@@ -77,6 +84,14 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - Mute sets node volume to 0 with a ~30 ms fade, so the node keeps playing and stays in sync.
   - `trackMutes` is in the order passed to `load(urls:)`.
 - **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
+
+### AI stem separation (`StemSeparator.swift`, `DemucsSpectrogram.swift`)
+
+- Demucs `htdemucs_6s` split in two: the network is Core ML (`tools/coreml/convert_htdemucs.py`); STFT/iSTFT, chunking, blending and normalization are a Swift port of `apply_model(shifts=0, overlap=0.25)`. Keep it numerically identical: validate against PyTorch (it matched at 84–106 dB SDR per stem).
+- `CoreMLDemucsNetwork` runs **CPU only** on purpose: the GPU path was nondeterministic (~1 in 10 predictions differ). fp16/int8 variants were measured and rejected.
+- Output is written per segment (float WAV), and the residual (mix − Σ stems) is folded into OTHER.
+- `StemSeparating` is the seam: tests inject `FakeSeparator` / `PassThroughNetwork`.
+- The app bundles the model through a build-phase script (not a file reference) so clones without `Models/` still build.
 
 ### Analysis
 

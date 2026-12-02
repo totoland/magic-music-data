@@ -118,19 +118,42 @@ struct StemTools: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Button { isImporterPresented = true } label: {
-                Label(song.hasStems ? "REPLACE STEMS" : "STEMS…", systemImage: "square.3.layers.3d")
-            }
-            .disabled(show.isImporting || show.isPlaying)
-            .help("Attach up to \(StemRules.maxStems) stems the same length as the song (select them all at once). "
-                  + "Make them with scripts/split-stems.sh (Demucs) or Logic's Stem Splitter.")
-
-            if song.hasStems {
-                Button { show.removeStems() } label: {
-                    Label("FULL MIX", systemImage: "waveform")
+            if let progress = show.splitProgress {
+                ProgressView(value: progress)
+                    .tint(Neon.cyan)
+                    .frame(width: 96)
+                Text("AI SPLIT \(Int(progress * 100))%")
+                    .font(.mono(11, .semibold))
+                    .foregroundStyle(Neon.cyan)
+                    .monospacedDigit()
+                Button { show.cancelStemSplit() } label: {
+                    Label("CANCEL", systemImage: "xmark")
                 }
-                .disabled(show.isPlaying)
-                .help("Remove the stems and play the original single file again")
+                .help("Stop splitting; the song keeps its current audio")
+            } else {
+                Button { Task { await show.splitStemsWithAI() } } label: {
+                    Label("AI SPLIT", systemImage: "wand.and.stars")
+                }
+                .disabled(!show.canSplitStems || show.isImporting || show.isPlaying)
+                .help(show.canSplitStems
+                      ? "Split this song into 6 stems on this device (Demucs AI): vocals, drums, bass, guitar, piano, other. "
+                        + "Takes about 1/8 of the song's length on an M-series chip; playback is blocked meanwhile."
+                      : "AI model not bundled in this build: run tools/coreml/convert_htdemucs.py, then xcodegen generate")
+
+                Button { isImporterPresented = true } label: {
+                    Label(song.hasStems ? "REPLACE STEMS" : "STEMS…", systemImage: "square.3.layers.3d")
+                }
+                .disabled(show.isImporting || show.isPlaying)
+                .help("Attach up to \(StemRules.maxStems) stems the same length as the song (select them all at once), "
+                      + "e.g. from Logic's Stem Splitter or a producer's multitrack bounce.")
+
+                if song.hasStems {
+                    Button { show.removeStems() } label: {
+                        Label("FULL MIX", systemImage: "waveform")
+                    }
+                    .disabled(show.isPlaying)
+                    .help("Remove the stems and play the original single file again")
+                }
             }
         }
         .buttonStyle(EditChipStyle())

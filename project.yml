@@ -27,6 +27,25 @@ targets:
           - "*.entitlements"
     dependencies:
       - package: NeonCueKit
+    postCompileScripts:
+      # On-device AI stem model (146 MB, gitignored), written by tools/coreml/convert_htdemucs.py.
+      # Compiled into the app only when present; without it the app builds and AI SPLIT is disabled.
+      - name: Bundle AI stem model (optional)
+        basedOnDependencyAnalysis: false
+        script: |
+          MODEL="$SRCROOT/Models/HTDemucs6s.mlpackage"
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ ! -d "$MODEL" ]; then
+            echo "note: Models/HTDemucs6s.mlpackage not found; building without AI stem split"
+            rm -rf "$DEST/HTDemucs6s.mlmodelc"
+            exit 0
+          fi
+          if [ -d "$DEST/HTDemucs6s.mlmodelc" ] && [ "$DEST/HTDemucs6s.mlmodelc" -nt "$MODEL/Manifest.json" ]; then
+            exit 0
+          fi
+          mkdir -p "$DEST"
+          xcrun coremlcompiler compile "$MODEL" "$DEST"
+          touch "$DEST/HTDemucs6s.mlmodelc"
     settings:
       base:
         PRODUCT_NAME: NeonCue
@@ -35,7 +54,7 @@ targets:
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist       # adds UIBackgroundModes=audio
-        INFOPLIST_KEY_CFBundleDisplayName: "NEON CUE"
+        INFOPLIST_KEY_CFBundleDisplayName: "TOTOLAND MIXZA"
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
@@ -46,3 +65,4 @@ targets:
         "CODE_SIGN_IDENTITY[sdk=macosx*]": "-"   # Sign to Run Locally; set a Team for device/App Store
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ENABLE_USER_SCRIPT_SANDBOXING: NO    # the model script reads an optional, gitignored folder

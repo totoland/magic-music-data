@@ -132,7 +132,7 @@ public final class ShowController {
     /// Jump + play. Count-in only applies when starting from silence — a jump while the
     /// band is already playing must never insert a gap.
     public func triggerCue(at index: Int) {
-        guard let song = currentSong, song.cues.indices.contains(index) else { return }
+        guard let song = currentSong, song.cues.indices.contains(index), guardNotSplitting() else { return }
         let cue = song.cues[index]
         let countIn = !isPlaying && settings.countIn
         do {
@@ -153,6 +153,7 @@ public final class ShowController {
             currentTime = engine.currentTime
             status = "PAUSED / POSITION HELD"
         } else {
+            guard guardNotSplitting() else { return }
             do {
                 try engine.play(countIn: settings.countIn)
                 setPlaying(true)
@@ -317,6 +318,13 @@ public final class ShowController {
     public func attachStems(_ urls: [URL]) async {
         guard guardEditable(), let song = currentSong, !urls.isEmpty else { return }
         guard !isPlaying else { status = "STOP PLAYBACK TO CHANGE STEMS"; return }
+        guard splitProgress == nil else { status = "AI SPLIT RUNNING / WAIT OR CANCEL"; return }
+        await importStems(urls, into: song)
+    }
+
+    /// Copies `urls` into the library as `song`'s stems, replacing any it had. Targets the song
+    /// by ID, so switching songs meanwhile can't attach them to the wrong one.
+    private func importStems(_ urls: [URL], into song: Song) async {
         guard urls.count <= StemRules.maxStems else {
             status = "TOO MANY STEMS / MAX \(StemRules.maxStems) PER SONG"
             return
@@ -346,8 +354,11 @@ public final class ShowController {
             status = "STEMS REJECTED / SONG IS \(TimeFormat.minutesSeconds(song.duration)): \(problems.joined(separator: ", ").uppercased())"
             return
         }
-        guard currentSongID == songID, let index = library.songs.firstIndex(where: { $0.id == songID }) else {
+        // The song may have been deleted, or started playing (stems can't swap mid-song).
+        guard let index = library.songs.firstIndex(where: { $0.id == songID }),
+              !(isPlaying && currentSongID == songID) else {
             store.deleteStemFiles(imported.map(\.stem))
+            status = "STEMS NOT ATTACHED / SONG CHANGED"
             return
         }
         let old = library.songs[index].stems ?? []
@@ -355,14 +366,74 @@ public final class ShowController {
         library.songs[index].stems = stems
         persist()
         store.deleteStemFiles(old)
-        load(songID: songID, announce: false)
+        if currentSongID == songID { load(songID: songID, announce: false) }
         let keys = stems.indices.map(StemRules.keyLabel(at:)).joined()
         status = "\(stems.count) STEMS READY / MUTE WITH \(keys)"
     }
 
+    // MARK: - AI stem split (edit mode, stopped)
+
+    /// Set by the app when the separation model is bundled; nil hides/disables AI split.
+    @ObservationIgnored public var stemSeparator: (any StemSeparating)?
+    /// 0…1 while an AI split runs, else nil. Playback can't start meanwhile.
+    public private(set) var splitProgress: Double?
+    @ObservationIgnored private var splitTask: Task<[URL], Error>?
+
+    public var canSplitStems: Bool { stemSeparator != nil }
+
+    /// Splits the current song's full mix into stems with the on-device AI model, then attaches
+    /// them like STEMS… does. Setup work: edit mode and stopped. Playback stays blocked until it
+    /// finishes or is cancelled — separation saturates the CPU, which would risk dropouts.
+    public func splitStemsWithAI() async {
+        guard guardEditable(), let song = currentSong else { return }
+        guard let separator = stemSeparator else { status = "AI STEM MODEL NOT INSTALLED"; return }
+        guard !isPlaying else { status = "STOP PLAYBACK TO SPLIT STEMS"; return }
+        guard splitProgress == nil, !isImporting else { return }
+
+        let input = store.audioURL(for: song)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "NeonCue-Split-\(UUID().uuidString)")
+        splitProgress = 0
+        status = "AI SPLIT / \(song.title.uppercased()) / 0%"
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            try separator.separate(input: input, into: folder) { fraction in
+                Task { @MainActor in self?.reportSplitProgress(fraction, title: song.title) }
+            }
+        }
+        splitTask = task
+        defer {
+            splitTask = nil
+            splitProgress = nil
+            try? FileManager.default.removeItem(at: folder)
+        }
+        do {
+            let urls = try await task.value
+            await importStems(urls, into: song)
+        } catch is CancellationError {
+            status = "AI SPLIT CANCELLED"
+        } catch {
+            status = "AI SPLIT FAILED / \(error.localizedDescription.uppercased())"
+        }
+    }
+
+    public func cancelStemSplit() {
+        splitTask?.cancel()
+    }
+
+    private func reportSplitProgress(_ fraction: Double, title: String) {
+        guard splitProgress != nil, splitTask?.isCancelled == false else { return }
+        splitProgress = fraction
+        status = "AI SPLIT / \(title.uppercased()) / \(Int(fraction * 100))%"
+    }
+
+    /// Playback start is refused while an AI split runs.
+    private func guardNotSplitting() -> Bool {
+        if splitProgress != nil { status = "AI SPLIT RUNNING / CANCEL TO PLAY" }
+        return splitProgress == nil
+    }
+
     /// Back to the full mix (edit mode, stopped). Deletes the stem files.
     public func removeStems() {
-        guard guardEditable(), let song = currentSong, song.hasStems else { return }
+        guard guardEditable(), let song = currentSong, song.hasStems, splitProgress == nil else { return }
         guard !isPlaying else { status = "STOP PLAYBACK TO CHANGE STEMS"; return }
         let old = song.stems ?? []
         mutateCurrentSong { $0.stems = nil }

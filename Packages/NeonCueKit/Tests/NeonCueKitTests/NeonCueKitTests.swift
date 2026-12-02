@@ -967,3 +967,172 @@ func tempFile(_ name: String) throws -> URL {
         #expect(player.trackCount == 1 && abs(player.duration - 1.0) < 0.001)
     }
 }
+
+// MARK: - AI stem separation
+
+/// Returns the input segment as source 0's time branch and silence everywhere else, so source 0
+/// must come back as the original mix after chunk padding, blending and de-normalization.
+/// (Real STFT/iSTFT accuracy was checked against PyTorch: 84–106 dB SDR per stem, see ADR 0002.)
+struct PassThroughNetwork: DemucsNetwork {
+    let config: DemucsConfiguration
+    func configuration() throws -> DemucsConfiguration { config }
+    func predict(mix: [Float], spec: [Float]) throws -> (spec: [Float], wave: [Float]) {
+        let sources = config.sources.count
+        var wave = [Float](repeating: 0, count: sources * mix.count)
+        wave.replaceSubrange(0..<mix.count, with: mix)
+        return ([Float](repeating: 0, count: sources * spec.count), wave)
+    }
+}
+
+func readChannels(_ url: URL) throws -> [[Float]] {
+    let file = try AVAudioFile(forReading: url)
+    let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+    try file.read(into: buffer)
+    return (0..<Int(buffer.format.channelCount)).map {
+        Array(UnsafeBufferPointer(start: buffer.floatChannelData![$0], count: Int(buffer.frameLength)))
+    }
+}
+
+@Suite struct StemSeparatorTests {
+    let small = DemucsConfiguration(sources: ["vocals", "other"], segmentLength: 3000, nfft: 256, hop: 64)
+
+    @Test func spectrogramRoundTripsAndUsesTorchScale() throws {
+        let spectrogram = try #require(DemucsSpectrogram(nfft: 256, hop: 64, length: 3000))
+        #expect(spectrogram.frames == 47)
+        let bin = 8
+        let signal = (0..<3000).map { Float(sin(2 * Double.pi * Double(bin * $0) / 256)) }
+        var re = [Float](repeating: 0, count: 128 * spectrogram.frames), im = re
+        signal.withUnsafeBufferPointer { spectrogram.forward($0, re: &re, im: &im) }
+        // torch.stft(normalized=True) of a unit sine at bin k: |X[k]| = Σhann / 2 / sqrt(nfft) = sqrt(256) / 4.
+        let t = 20
+        let magnitude = hypot(re[bin * spectrogram.frames + t], im[bin * spectrogram.frames + t])
+        #expect(abs(magnitude - 4) < 1e-3)
+
+        // _spec keeps frames 2..<2+T and _ispec zero-fills the rest, so (as in Demucs) only the
+        // segment interior is a perfect round trip; the edges are covered by chunk overlap.
+        var back = [Float](repeating: 0, count: 3000)
+        spectrogram.inverse(re: re, im: im, into: &back)
+        let interior = 160..<2700
+        let error = interior.map { abs(signal[$0] - back[$0]) }.max()!
+        #expect(error < 1e-4)
+    }
+
+    @Test func transitionWeightsMatchApplyModel() {
+        let w = DemucsSeparator.transitionWeights(6)          // th.arange(1, 4) ++ th.arange(3, 0, -1)
+        #expect(w == [1, 2, 3, 3, 2, 1].map { Float($0) / 3 })
+    }
+
+    @Test func chunkedSeparationReconstructsTheMixAndFoldsResidual() throws {
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let input = dir.appending(path: "mix.wav")
+        try makeWAV(seconds: 0.2, at: input)                  // 8820 samples → 4 segments, short last one
+        let mix = try readChannels(input)
+
+        var raw = DemucsSeparator(network: PassThroughNetwork(config: small), foldResidual: false)
+        let progress = ProgressLog()
+        let urls = try raw.separate(input: input, into: dir.appending(path: "raw")) { progress.append($0) }
+        #expect(urls.map(\.lastPathComponent) == ["vocals.wav", "other.wav"])
+        #expect(progress.values == [0, 0.25, 0.5, 0.75, 1])
+        let vocals = try readChannels(urls[0])
+        #expect(vocals[0].count == mix[0].count)
+        #expect(zip(vocals[1], mix[1]).map { abs($0 - $1) }.max()! < 1e-4)
+
+        raw.foldResidual = true
+        let folded = try raw.separate(input: input, into: dir.appending(path: "folded")) { _ in }
+        let parts = try folded.map(readChannels)
+        let sum = (0..<mix[0].count).map { parts[0][0][$0] + parts[1][0][$0] }
+        #expect(zip(sum, mix[0]).map { abs($0 - $1) }.max()! < 1e-6)
+    }
+
+    @Test func cancellationStopsBetweenSegments() async throws {
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let input = dir.appending(path: "mix.wav")
+        try makeWAV(seconds: 0.2, at: input)
+        let separator = DemucsSeparator(network: PassThroughNetwork(config: small))
+        let task = Task.detached { () -> [URL] in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try separator.separate(input: input, into: dir.appending(path: "out")) { _ in }
+        }
+        await #expect(throws: CancellationError.self) { try await task.value }
+    }
+}
+
+final class ProgressLog: @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [Double] = []
+    func append(_ value: Double) { lock.withLock { log.append(value) } }
+    var values: [Double] { lock.withLock { log } }
+}
+
+/// Writes 2 s "vocals" + "other" stems, or (blocking) waits until cancelled.
+struct FakeSeparator: StemSeparating {
+    var blocks = false
+    func separate(input: URL, into directory: URL, progress: @escaping @Sendable (Double) -> Void) throws -> [URL] {
+        progress(0.5)
+        while blocks {
+            try Task.checkCancellation()
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return try ["vocals.wav", "other.wav"].map {
+            let url = directory.appending(path: $0)
+            try makeWAV(seconds: 2, at: url)
+            return url
+        }
+    }
+}
+
+@MainActor
+@Suite struct StemSplitControllerTests {
+    func setup(_ separator: (any StemSeparating)?) throws -> (ShowController, FakeEngine) {
+        let store = LibraryStore(root: tempRoot())
+        try store.save(LibraryDocument(songs: [Song(title: "Night Runner", fileName: "mix.wav", duration: 2)]))
+        let engine = FakeEngine()
+        let show = ShowController(engine: engine, store: store)
+        show.stemSeparator = separator
+        return (show, engine)
+    }
+
+    @Test func splitNeedsEditModeThenAttachesStems() async throws {
+        let (show, engine) = try setup(FakeSeparator())
+        await show.splitStemsWithAI()
+        #expect(show.status == "STAGE LOCK / UNLOCK TO EDIT")
+        #expect(show.stems.isEmpty)
+
+        show.toggleLock()
+        await show.splitStemsWithAI()
+        #expect(show.stems.map(\.name) == ["VOCALS", "OTHER"])
+        #expect(engine.loadedBatches.last?.count == 2)
+        #expect(show.splitProgress == nil)
+        #expect(show.status == "2 STEMS READY / MUTE WITH QW")
+    }
+
+    @Test func missingModelIsReported() async throws {
+        let (show, _) = try setup(nil)
+        show.toggleLock()
+        #expect(!show.canSplitStems)
+        await show.splitStemsWithAI()
+        #expect(show.status == "AI STEM MODEL NOT INSTALLED")
+    }
+
+    @Test func playbackIsBlockedWhileSplittingAndCancelLeavesNothing() async throws {
+        let (show, engine) = try setup(FakeSeparator(blocks: true))
+        show.toggleLock()
+        let split = Task { await show.splitStemsWithAI() }
+        while show.splitProgress == nil { await Task.yield() }
+
+        show.togglePlay()
+        #expect(!engine.isPlaying)
+        #expect(show.status == "AI SPLIT RUNNING / CANCEL TO PLAY")
+
+        show.cancelStemSplit()
+        await split.value
+        #expect(show.status == "AI SPLIT CANCELLED")
+        #expect(show.splitProgress == nil)
+        #expect(show.stems.isEmpty)
+        show.togglePlay()
+        #expect(engine.isPlaying)
+    }
+}

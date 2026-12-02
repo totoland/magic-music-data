@@ -102,6 +102,7 @@
 			buildConfigurationList = 8177EF1F6FE8F68536EFC08A /* Build configuration list for PBXNativeTarget "NeonCue" */;
 			buildPhases = (
 				2B3343A8F82C266B19FE07C0 /* Sources */,
+				654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */,
 				6D8BBA1EEDEA31784E290341 /* Frameworks */,
 			);
 			buildRules = (
@@ -152,6 +153,28 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle AI stem model (optional)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "MODEL=\"$SRCROOT/Models/HTDemucs6s.mlpackage\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ ! -d \"$MODEL\" ]; then\n  echo \"note: Models/HTDemucs6s.mlpackage not found; building without AI stem split\"\n  rm -rf \"$DEST/HTDemucs6s.mlmodelc\"\n  exit 0\nfi\nif [ -d \"$DEST/HTDemucs6s.mlmodelc\" ] && [ \"$DEST/HTDemucs6s.mlmodelc\" -nt \"$MODEL/Manifest.json\" ]; then\n  exit 0\nfi\nmkdir -p \"$DEST\"\nxcrun coremlcompiler compile \"$MODEL\" \"$DEST\"\ntouch \"$DEST/HTDemucs6s.mlmodelc\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		2B3343A8F82C266B19FE07C0 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -181,9 +204,10 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "NEON CUE";
+				INFOPLIST_KEY_CFBundleDisplayName = "TOTOLAND MIXZA";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -279,9 +303,10 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = App/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "NEON CUE";
+				INFOPLIST_KEY_CFBundleDisplayName = "TOTOLAND MIXZA";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

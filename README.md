@@ -20,7 +20,8 @@ Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: 
 | `App/` | SwiftUI app (one multiplatform target: macOS 14+, iPadOS 17+) |
 | `project.yml` | XcodeGen spec → `NeonCue.xcodeproj` (generated, don't hand-edit) |
 | `scripts/seed-demo-library.swift` | Synthesises 4 demo tracks + `library.json` (song 1 also ships as drums/bass/keys stems) |
-| `scripts/split-stems.sh` | AI stem separation with Demucs, locally on the Mac |
+| `scripts/split-stems.sh` | AI stem separation with the Demucs CLI, locally on the Mac |
+| `tools/coreml/convert_htdemucs.py` | Converts Demucs to the Core ML model behind in-app AI SPLIT (`Models/`, gitignored) |
 
 ## Build & test
 
@@ -67,7 +68,24 @@ A song can carry up to 8 stems that play **instead of** its full-mix file, sampl
 mutable live (also under Stage Lock); mutes are saved per song. The full mix stays for the
 waveform, Auto BPM, and as the fallback if a stem file goes missing.
 
-1. Make stems — AI separation with [Demucs](https://github.com/facebookresearch/demucs) (MIT), runs locally:
+**In the app:** select the song → unlock (`⌘L`) → **AI SPLIT**. The song is split on the device
+into 6 stems (vocals, drums, bass, guitar, piano, other) with [Demucs](https://github.com/facebookresearch/demucs)
+(MIT) converted to Core ML. An 89 s song takes ~15 s on an M-series Mac; playback is blocked
+until it finishes or you press CANCEL. All stems on = the original mix.
+
+The 146 MB model isn't in git. Build it once (needs the Demucs venv below), then regenerate the project:
+
+```bash
+~/.venvs/demucs/bin/pip install coremltools
+~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py   # → Models/HTDemucs6s.mlpackage
+xcodegen generate
+```
+
+Without it the app still builds; AI SPLIT is disabled.
+
+**Outside the app** (other models, or stems from elsewhere):
+
+1. Make stems — Demucs CLI, runs locally:
    ```bash
    python3.11 -m venv ~/.venvs/demucs && ~/.venvs/demucs/bin/pip install demucs soundfile   # once, ~1 GB (needs ffmpeg: brew install ffmpeg)
    scripts/split-stems.sh "Night Runner.wav"              # 6 stems: vocals drums bass guitar piano other

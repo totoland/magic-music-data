@@ -109,16 +109,16 @@ struct TitleBar: View {
 struct Logo: View {
     var body: some View {
         HStack(spacing: 2) {
-            Text("NEON")
+            Text("TOTOLAND")
             Text("//").foregroundStyle(Neon.accent)
-            Text("CUE")
+            Text("MIXZA")
         }
         .font(.system(size: 14, weight: .heavy))
         .tracking(2)
         .foregroundStyle(Color(hex: 0xF1F1FA))
         .fixedSize()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Neon Cue")
+        .accessibilityLabel("Totoland Mixza")
     }
 }
 

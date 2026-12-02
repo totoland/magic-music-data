@@ -5,6 +5,12 @@ hot cues on keys 1–9 / big iPad pads, auto BPM + bar grid, metronome and count
 
 Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · UI reference: [design/](design/)
 
+## Screenshots (iPad, demo library)
+
+| Performance (Stage Lock) | Edit mode (Auto BPM, bar grid) | Audio output & click routing |
+|---|---|---|
+| ![Performance mode](docs/screenshots/ipad-performance.png) | ![Edit mode](docs/screenshots/ipad-edit-mode.png) | ![Audio output sheet](docs/screenshots/ipad-audio-output.png) |
+
 ## Layout
 
 | Path | What |

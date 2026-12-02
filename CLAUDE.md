@@ -1,0 +1,106 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One audio file per song, a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`.
+
+**Hard product rule:** no multi-track/stems per song. The user explicitly removed it; do not add it back.
+
+## Commands
+
+```bash
+xcodegen generate                                   # regenerate NeonCue.xcodeproj after editing project.yml (never hand-edit the .xcodeproj)
+(cd Packages/NeonCueKit && swift test)              # all core tests (Swift Testing)
+(cd Packages/NeonCueKit && swift test --filter ShowControllerTests)            # one suite
+(cd Packages/NeonCueKit && swift test --filter "ShowControllerTests/cueJumpSeeksAndPlays")  # one test
+xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=macOS' build
+xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=iOS Simulator,id=<udid>' build   # iPad sim: use the UDID, names can fail to resolve
+```
+
+Demo library (4 synthesized songs with cues/BPM). The Mac app is sandboxed, so seed into its container while the app is quit:
+
+```bash
+swiftc -O scripts/seed-demo-library.swift -o build/seed-demo
+build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Application\ Support/NeonCue
+```
+
+Click-routing check on a real audio interface (macOS only; prints automated checks, then a 16 s listening test):
+
+```bash
+cd Packages/NeonCueKit && swift run -c release NeonCueHardwareCheck "<device name substring>" 3   # or 5, 7… or split
+```
+
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`.
+
+## Architecture
+
+Two layers. Keep logic in the package so it stays testable without a UI.
+
+- **`Packages/NeonCueKit`** (no SwiftUI): models, audio, analysis, storage, and the controller.
+- **`App/`**: one multiplatform SwiftUI target (macOS 14 / iPadOS 17, `TARGETED_DEVICE_FAMILY=2`, no Catalyst). Views are thin; they read `ShowController` state and call its methods. Mac vs iPad layout is chosen in `RootView`. Sizing comes from `DeckMetrics` in `Theme.swift`.
+
+### `ShowController` is the single source of truth
+
+`@Observable @MainActor`. It owns the library, current/armed song, transport state, Stage Lock, settings, and output plan. It talks to audio only through the `PlaybackEngine` protocol. `AudioEnginePlayer` is the real implementation; tests inject a `FakeEngine`. A 20 ms ticker mirrors `currentTime` and count-in beat into observable state. `persist()` re-applies the click plan, then saves the library.
+
+The live-safety rules are enforced **in the controller, not the views**. Preserve them when adding features:
+
+- **Stage Lock** (on by default):
+  - Blocked: seek, cue/song edits, reorder, delete.
+  - Still allowed: cue pads, transport, metronome/count-in toggles, import.
+  - View-only actions (e.g. zoom) must stay allowed while locked.
+- **Selecting a song while playing** arms it as UP NEXT instead of cutting playback.
+- **Count-in** plays only when starting from stop/pause, never on a jump while playing.
+- **Output routing** can change only while stopped.
+
+### Audio engine (`PlaybackEngine.swift`)
+
+- **Music engine:** `AVAudioEngine` + `AVAudioPlayerNode.scheduleSegment`.
+  - Cue jumps reschedule from any frame.
+  - A `generation` token discards stale completion callbacks, so a cue jump never looks like "song ended".
+- **Metronome/count-in engine:** a second `AVAudioEngine`, started on the same `mach_absolute_time` host-time stamp as the music (`play(at:)`).
+  - Click events come from the pure `ClickScheduler` (`Metronome.swift`).
+- **Click routing (`OutputRouting.swift`):**
+  - `OutputRouter.plan(route:deviceChannels:)` builds per-engine `channelMap`s: with-music, split L/R, or pair 3–4+.
+  - If the chosen outputs are unavailable, the click is **muted** (never moved onto the PA) and count-in is skipped.
+  - On Mac, `setDeviceID` selects the interface; `AudioOutputInfo` enumerates Core Audio devices.
+- **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
+
+### Analysis
+
+- **`WaveformAnalyzer`:** normalized max-abs peaks.
+  - 1200 buckets per song, cached as raw Float32 under `Peaks/`.
+  - Downsampled for drawing.
+- **`TempoAnalyzer`:** produces `TempoEstimate` (bpm, downbeatOffset, beatsPerBar, confidence). Pipeline:
+  1. 2-band onset flux
+  2. autocorrelation with a 120 BPM prior
+  3. whole-file fold refinement
+  4. double-time guard
+  5. downbeat from low-band (kick) energy
+- **Using the estimate:** `Song.grid` exposes a `BarGrid`. New cues snap to the nearest downbeat.
+- **Import:** tempo is applied automatically only when confidence ≥ 0.25.
+
+### Persistence (`LibraryStore`)
+
+- **Location:** `Application Support/NeonCue/`, containing `library.json`, `Audio/` (imported files are **copied** in, security-scoped), and `Peaks/`.
+- **Format:** `LibraryDocument` is versioned Codable.
+- **Adding fields:** new model fields must be **optional** so older `library.json` files still decode.
+
+## Conventions
+
+- Swift 6 strict concurrency. Audio callbacks hop back with `Task { @MainActor in … }`.
+- Tests use Swift Testing (`@Suite`/`@Test`) in one file, `Tests/NeonCueKitTests/NeonCueKitTests.swift`.
+  - Helpers synthesize WAVs and beat tracks (`makeWAV`, `makeBeatTrack`).
+  - The real-engine count-in timing test measures wall-clock time, because parallel suites can stall the MainActor.
+- iPad pads fire on **touch-down** while locked, via `InstantButtonStyle`.
+- Theme colors live in `Theme.swift`:
+
+  | Use | Hex |
+  |---|---|
+  | Background | `#0c0c14` |
+  | Accent | `#d9ff43` |
+  | Waveform | `#3bd1e2` |
+  | Played | `#bce735` |
+  | Magenta | `#edaaff` |

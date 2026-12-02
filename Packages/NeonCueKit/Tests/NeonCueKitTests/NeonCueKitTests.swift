@@ -23,7 +23,19 @@ final class FakeEngine: PlaybackEngine {
     var loaded: [URL] = []
     var countIns: [Bool] = []
 
-    func load(url: URL) throws { loaded.append(url); currentTime = 0; isPlaying = false }
+    var loadedBatches: [[URL]] = []
+    var trackMutes: [Bool] = []
+    /// URLs that fail to load (simulates a missing stem file).
+    var failing: Set<URL> = []
+
+    func load(urls: [URL]) throws {
+        if !failing.isDisjoint(with: urls) { throw PlaybackError.noFileLoaded }
+        loaded.append(contentsOf: urls)
+        loadedBatches.append(urls)
+        trackMutes = Array(repeating: false, count: urls.count)
+        currentTime = 0
+        isPlaying = false
+    }
     func unload() { isPlaying = false }
     func play(countIn: Bool) throws { isPlaying = true; countIns.append(countIn) }
     func pause() { isPlaying = false }
@@ -795,5 +807,163 @@ func tempFile(_ name: String) throws -> URL {
         _ = show.seek(to: 20.6)                               // 0.1 s after bar 11 (20.5)
         show.addCueAtPlayhead(snapWithin: 0.25)
         #expect(show.currentSong?.cues.last?.time == 20.5)
+    }
+}
+
+// MARK: - Stems
+
+@Suite struct StemRulesTests {
+    @Test(arguments: [
+        ("vocals.wav", "VOCALS"), ("drums.wav", "DRUMS"), ("other.wav", "OTHER"),
+        ("no_vocals.wav", "NO VOCALS"), ("Night Runner - Lead Vocals.wav", "VOCALS"),
+        ("song_gtr_L.aif", "GUITAR"), ("Night Runner - Keys.m4a", "KEYS"),
+        ("Night Runner - Theremin.wav", "THEREMIN")
+    ])
+    func namesFromFileNames(file: String, expected: String) {
+        #expect(StemRules.name(fromFileName: file) == expected)
+    }
+
+    @Test func canonicalOrderAndUniqueNames() {
+        let stems = ["OTHER", "BASS", "GUITAR", "VOCALS", "DRUMS", "GUITAR", "THEREMIN"]
+            .map { Stem(name: $0, fileName: "\($0).wav") }
+        let named = StemRules.uniquelyNamed(StemRules.sorted(stems)).map(\.name)
+        #expect(named == ["VOCALS", "DRUMS", "BASS", "GUITAR", "GUITAR 2", "OTHER", "THEREMIN"])
+        #expect(StemRules.keyLabel(at: 0) == "Q" && StemRules.keyLabel(at: 7) == "I")
+        #expect(StemRules.keyLabel(at: 8).isEmpty)
+    }
+
+    @Test func libraryWithoutStemsStillDecodes() throws {
+        let legacy = #"{"version":1,"setlistName":"Old","songs":[{"id":"8D7C2E4C-1F2A-4B7D-9E0F-0A1B2C3D4E5F","title":"A","artist":"","fileName":"a.wav","duration":10,"formatDescription":"","cues":[]}]}"#
+        let doc = try JSONDecoder().decode(LibraryDocument.self, from: Data(legacy.utf8))
+        #expect(doc.songs[0].stems == nil && !doc.songs[0].hasStems)
+    }
+}
+
+@MainActor
+@Suite struct StemControllerTests {
+    /// A 2 s song with no real full-mix file (FakeEngine never opens it) + stem files on disk.
+    func setup(stemFiles: [(String, Double)]) throws -> (ShowController, FakeEngine, LibraryStore, [URL]) {
+        let root = tempRoot()
+        let store = LibraryStore(root: root)
+        try store.save(LibraryDocument(songs: [Song(title: "Stemmed", fileName: "mix.wav", duration: 2)]))
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let urls = try stemFiles.map { name, seconds in
+            let url = dir.appending(path: name)
+            try makeWAV(seconds: seconds, at: url)
+            return url
+        }
+        let engine = FakeEngine()
+        return (ShowController(engine: engine, store: store), engine, store, urls)
+    }
+
+    @Test func attachSortsLoadsAndMutesLiveUnderStageLock() async throws {
+        let (show, engine, store, urls) = try setup(stemFiles: [
+            ("Night Runner - Bass.wav", 2.5), ("drums.wav", 2), ("vocals.wav", 2)
+        ])
+        await show.attachStems(urls)                       // locked → refused
+        #expect(show.stems.isEmpty)
+
+        show.toggleLock()
+        await show.attachStems(urls)
+        #expect(show.stems.map(\.name) == ["VOCALS", "DRUMS", "BASS"])
+        #expect(engine.loadedBatches.last?.count == 3)
+        #expect(show.stems.allSatisfy { FileManager.default.fileExists(atPath: store.audioURL(for: $0).path) })
+        #expect(show.status.hasSuffix("MUTE WITH QWE"))
+
+        show.toggleLock()                                  // back on stage: mutes still work
+        show.togglePlay()
+        show.toggleStem(at: 1)
+        #expect(engine.trackMutes == [false, true, false])
+        #expect(engine.isPlaying)
+        #expect(show.status == "DRUMS MUTED")
+
+        // Saved with the song and restored on the next load.
+        let reopened = FakeEngine()
+        _ = ShowController(engine: reopened, store: store)
+        #expect(reopened.trackMutes == [false, true, false])
+        #expect(reopened.loadedBatches.last?.map(\.lastPathComponent) == show.stems.map(\.fileName))
+    }
+
+    @Test func wrongLengthRejectsAllAndCleansUp() async throws {
+        let (show, _, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("drums.wav", 9)])
+        show.toggleLock()
+        await show.attachStems(urls)
+        #expect(show.stems.isEmpty)
+        #expect(show.status.hasPrefix("STEMS REJECTED"))
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: store.audioDirectory.path)
+        #expect(leftovers.allSatisfy { !$0.contains("-stem-") })
+    }
+
+    @Test func changingStemsRequiresStoppedAndRemoveDeletesFiles() async throws {
+        let (show, engine, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("other.wav", 2)])
+        show.toggleLock()
+        show.togglePlay()
+        await show.attachStems(urls)
+        #expect(show.stems.isEmpty && show.status == "STOP PLAYBACK TO CHANGE STEMS")
+        show.stop()
+
+        await show.attachStems(urls)
+        let files = show.stems.map { store.audioURL(for: $0) }
+        #expect(files.count == 2)
+        show.removeStems()
+        #expect(show.stems.isEmpty)
+        #expect(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+        #expect(engine.loadedBatches.last?.map(\.lastPathComponent) == ["mix.wav"])
+    }
+
+    @Test func missingStemFallsBackToFullMix() async throws {
+        let (show, _, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("drums.wav", 2)])
+        show.toggleLock()
+        await show.attachStems(urls)
+        let stemURLs = show.stems.map { store.audioURL(for: $0) }
+
+        let engine = FakeEngine()
+        engine.failing = [stemURLs[1]]
+        let reopened = ShowController(engine: engine, store: store)
+        #expect(reopened.status == "STEMS MISSING / PLAYING FULL MIX")
+        #expect(engine.loadedBatches.last?.map(\.lastPathComponent) == ["mix.wav"])
+    }
+}
+
+@Suite struct StemEngineTests {
+    /// Real engine with three stems of different lengths: the longest one sets the duration,
+    /// muting doesn't stop playback, and the song ends exactly once.
+    @MainActor
+    @Test func stemsPlayTogetherAndEndOnce() async throws {
+        var urls: [URL] = []
+        for (name, seconds) in [("a.wav", 1.0), ("b.wav", 1.2), ("c.wav", 0.8)] {
+            let url = try tempFile(name)
+            let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+            let silent = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44_100 * seconds))!
+            silent.frameLength = silent.frameCapacity
+            try AVAudioFile(forWriting: url, settings: format.settings).write(from: silent)
+            urls.append(url)
+        }
+        let player = AudioEnginePlayer()
+        try player.load(urls: urls)
+        #expect(player.trackCount == 3)
+        #expect(abs(player.duration - 1.2) < 0.001)
+        try player.seek(to: 0.4, play: false)
+        #expect(abs(player.currentTime - 0.4) < 0.001)
+
+        var finished = 0
+        player.onFinished = { finished += 1 }
+        do { try player.play() } catch PlaybackError.engineStart { return }
+        try await Task.sleep(for: .milliseconds(250))
+        player.trackMutes = [true, false, true]
+        #expect(player.isPlaying)
+        #expect(player.currentTime > 0.4)
+
+        let started = Date()
+        while finished == 0, Date().timeIntervalSince(started) < 4 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(finished == 1)
+        #expect(!player.isPlaying)
+
+        try player.load(url: urls[0])                      // back to a single full-mix track
+        #expect(player.trackCount == 1 && abs(player.duration - 1.0) < 0.001)
     }
 }

@@ -18,7 +18,7 @@
 
 ## Live-performance rules baked in
 
-- **Single file per song.** No stems/multitrack (explicit user requirement).
+- ~~**Single file per song.** No stems/multitrack.~~ Superseded 2026-12-02 by [ADR 0002](0002-stems.md): optional per-song stems with live mute; the full-mix file remains.
 - **Cue jump = immediate** (matches the prototype). Quantized jumps are a later option on the same engine.
 - **Stage Lock on by default**: cue pads + transport work; seeking, cue editing, song editing, reorder and delete are blocked. Import stays allowed (append-only, never touches playback).
 - **Selecting a song while playing arms it as UP NEXT** instead of cutting the current song. While stopped/paused it loads immediately.

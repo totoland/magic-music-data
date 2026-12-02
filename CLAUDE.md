@@ -4,9 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One audio file per song, a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`.
+NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`.
 
-**Hard product rule:** no multi-track/stems per song. The user explicitly removed it; do not add it back.
+**Requirement history:** HANDOFF.md says "no multi-track"; the user reversed that on 2026-12-02 (ADR 0002). Stems are optional per song. The full-mix file is still required: it drives the waveform and Auto BPM, and it is the fallback when stems are missing.
 
 ## Commands
 
@@ -54,6 +54,10 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 - **Selecting a song while playing** arms it as UP NEXT instead of cutting playback.
 - **Count-in** plays only when starting from stop/pause, never on a jump while playing.
 - **Output routing** can change only while stopped.
+- **Stems:**
+  - Mute/unmute is allowed under lock: it's a live control, Mac keys `Q`–`I`.
+  - Attaching or removing stems needs edit mode and playback stopped.
+  - A missing stem file falls back to the full mix.
 
 ### Audio engine (`PlaybackEngine.swift`)
 
@@ -66,6 +70,12 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - `OutputRouter.plan(route:deviceChannels:)` builds per-engine `channelMap`s: with-music, split L/R, or pair 3–4+.
   - If the chosen outputs are unavailable, the click is **muted** (never moved onto the PA) and count-in is skipped.
   - On Mac, `setDeviceID` selects the interface; `AudioOutputInfo` enumerates Core Audio devices.
+- **Stems:**
+  - One player node per stem.
+  - All stems are scheduled from the same song time and started on one host timestamp (`play(at:)`).
+  - The longest file is the reference for `currentTime` and `onFinished`.
+  - Mute sets node volume to 0 with a ~30 ms fade, so the node keeps playing and stays in sync.
+  - `trackMutes` is in the order passed to `load(urls:)`.
 - **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
 
 ### Analysis

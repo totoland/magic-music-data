@@ -23,8 +23,12 @@ public protocol PlaybackEngine: AnyObject {
     /// Called when the system stops the engine (device unplugged, route change).
     var onInterrupted: (() -> Void)? { get set }
 
-    func load(url: URL) throws
+    /// Loads one file, or several stems that play sample-aligned as one song.
+    func load(urls: [URL]) throws
     func unload()
+    /// Per-track mute, same order as `load(urls:)`. Live control: changes apply while playing,
+    /// with a short fade so a mute never clicks.
+    var trackMutes: [Bool] { get set }
     /// Starts playback; with `countIn` the click plan's count-in plays first.
     func play(countIn: Bool) throws
     func pause()
@@ -34,6 +38,7 @@ public protocol PlaybackEngine: AnyObject {
 }
 
 public extension PlaybackEngine {
+    func load(url: URL) throws { try load(urls: [url]) }
     func play() throws { try play(countIn: false) }
     func seek(to time: TimeInterval, play: Bool) throws { try seek(to: time, play: play, countIn: false) }
 }
@@ -52,20 +57,28 @@ public enum PlaybackError: LocalizedError {
 
 /// Two AVAudioEngines on the same output device: one for the backing track, one for the
 /// click. Separate engines let each be channel-mapped to different hardware outputs
-/// (click to in-ears, never the PA). Both nodes start against the same host-clock timestamp,
+/// (click to in-ears, never the PA). Both start against the same host-clock timestamp,
 /// so clicks stay aligned with the music and the count-in hands over exactly on the beat.
+///
+/// The music engine holds one player node per track: the full mix, or the song's stems.
+/// All stem nodes are scheduled from the same song time and started on one host timestamp,
+/// so they stay sample-aligned through every cue jump. The longest file is the reference
+/// for the playhead and the end-of-song callback.
 @MainActor
 public final class AudioEnginePlayer: PlaybackEngine {
     private let engine = AVAudioEngine()
     private let clickEngine = AVAudioEngine()
-    private let node = AVAudioPlayerNode()
+    private var nodes: [AVAudioPlayerNode] = []
     private let clickNode = AVAudioPlayerNode()
     private let clickFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
     private lazy var accentClick = ClickSound.buffer(format: clickFormat, frequency: 1_760, gain: 0.9)
     private lazy var beatClick = ClickSound.buffer(format: clickFormat, frequency: 1_175, gain: 0.55)
 
-    private var file: AVAudioFile?
-    /// Frame the current segment was scheduled from.
+    private var files: [AVAudioFile] = []
+    /// Index of the longest file: drives the playhead and the end-of-song callback.
+    private var reference = 0
+    private var rampTasks: [Int: Task<Void, Never>] = [:]
+    /// Frame (in the reference file) the current segment was scheduled from.
     private var segmentStart: AVAudioFramePosition = 0
     /// Host time at which the music (not the count-in) starts.
     private var musicStartHost: UInt64 = 0
@@ -96,8 +109,11 @@ public final class AudioEnginePlayer: PlaybackEngine {
         }
     }
 
+    public var trackMutes: [Bool] = [] {
+        didSet { applyMutes(fade: isPlaying) }
+    }
+
     public init() {
-        engine.attach(node)
         clickEngine.attach(clickNode)
         clickEngine.connect(clickNode, to: clickEngine.mainMixerNode, format: clickFormat)
         clickNode.volume = clickPlan.volume
@@ -111,6 +127,8 @@ public final class AudioEnginePlayer: PlaybackEngine {
         applyOutputConfig()
     }
 
+    private var file: AVAudioFile? { files.indices.contains(reference) ? files[reference] : nil }
+    private var node: AVAudioPlayerNode? { nodes.indices.contains(reference) ? nodes[reference] : nil }
     private var sampleRate: Double { file?.processingFormat.sampleRate ?? 44_100 }
     private var totalFrames: AVAudioFramePosition { file?.length ?? 0 }
 
@@ -118,6 +136,9 @@ public final class AudioEnginePlayer: PlaybackEngine {
         guard file != nil else { return 0 }
         return Double(totalFrames) / sampleRate
     }
+
+    /// Number of player nodes currently loaded (1 = full mix).
+    public var trackCount: Int { nodes.count }
 
     public var currentTime: TimeInterval {
         Double(currentFrame) / sampleRate
@@ -131,7 +152,7 @@ public final class AudioEnginePlayer: PlaybackEngine {
     }
 
     private var currentFrame: AVAudioFramePosition {
-        guard isPlaying, countInRemaining == 0,
+        guard isPlaying, countInRemaining == 0, let node,
               let renderTime = node.lastRenderTime,
               let playerTime = node.playerTime(forNodeTime: renderTime)
         else { return segmentStart }
@@ -139,20 +160,41 @@ public final class AudioEnginePlayer: PlaybackEngine {
         return min(totalFrames, segmentStart + played)
     }
 
-    public func load(url: URL) throws {
+    public func load(urls: [URL]) throws {
         stopNodes()
-        let newFile = try AVAudioFile(forReading: url)
-        file = newFile
+        // Open everything first: a missing stem must not leave a half-loaded song.
+        let newFiles = try urls.map { try AVAudioFile(forReading: $0) }
+        guard !newFiles.isEmpty else { throw PlaybackError.noFileLoaded }
+        detachNodes()
+        files = newFiles
+        reference = newFiles.indices.max { a, b in
+            Double(newFiles[a].length) / newFiles[a].processingFormat.sampleRate
+                < Double(newFiles[b].length) / newFiles[b].processingFormat.sampleRate
+        } ?? 0
+        for newFile in newFiles {
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: engine.mainMixerNode, format: newFile.processingFormat)
+            nodes.append(player)
+        }
         segmentStart = 0
-        engine.disconnectNodeOutput(node)
-        engine.connect(node, to: engine.mainMixerNode, format: newFile.processingFormat)
+        trackMutes = Array(repeating: false, count: newFiles.count)
         engine.prepare()
     }
 
     public func unload() {
         stopNodes()
-        file = nil
+        detachNodes()
+        files = []
+        reference = 0
         segmentStart = 0
+    }
+
+    private func detachNodes() {
+        for task in rampTasks.values { task.cancel() }
+        rampTasks = [:]
+        for player in nodes { engine.detach(player) }
+        nodes = []
     }
 
     public func play(countIn: Bool) throws {
@@ -168,14 +210,20 @@ public final class AudioEnginePlayer: PlaybackEngine {
             : (events: [], countInDuration: 0)
         schedule(from: segmentStart)
 
-        if plan.events.isEmpty {
-            // No clicks: start immediately for the lowest possible cue latency.
+        if plan.events.isEmpty && nodes.count == 1 {
+            // Full mix, no clicks: start immediately for the lowest possible cue latency.
             musicStartHost = 0
-            node.play()
+            nodes[0].play()
+        } else if plan.events.isEmpty {
+            // Stems, no clicks: one shared host timestamp keeps every stem sample-aligned.
+            musicStartHost = 0
+            let start = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.syncLead))
+            for player in nodes { player.play(at: start) }
         } else {
             let clickStartHost = mach_absolute_time() + AVAudioTime.hostTime(forSeconds: Self.syncLead)
             musicStartHost = clickStartHost + AVAudioTime.hostTime(forSeconds: plan.countInDuration)
-            node.play(at: AVAudioTime(hostTime: musicStartHost))
+            let start = AVAudioTime(hostTime: musicStartHost)
+            for player in nodes { player.play(at: start) }
             startClicks(plan.events, atHost: clickStartHost)
         }
         isPlaying = true
@@ -298,15 +346,49 @@ public final class AudioEnginePlayer: PlaybackEngine {
         target.outputNode.auAudioUnit.channelMap = map.map { NSNumber(value: $0) }
     }
 
+    /// Schedules every track from the same song time. Only the reference (longest) track
+    /// reports completion, so the song ends once — after its last sample.
     private func schedule(from frame: AVAudioFramePosition) {
-        guard let file else { return }
+        guard file != nil else { return }
         generation += 1
         let token = generation
-        let remaining = AVAudioFrameCount(max(0, totalFrames - frame))
-        guard remaining > 0 else { return }
-        node.scheduleSegment(file, startingFrame: frame, frameCount: remaining, at: nil,
-                             completionCallbackType: .dataPlayedBack) { [weak self] _ in
-            Task { @MainActor in self?.segmentCompleted(token: token) }
+        let time = Double(frame) / sampleRate
+        for (index, (player, trackFile)) in zip(nodes, files).enumerated() {
+            let rate = trackFile.processingFormat.sampleRate
+            let start = min(trackFile.length, AVAudioFramePosition((time * rate).rounded()))
+            let remaining = AVAudioFrameCount(max(0, trackFile.length - start))
+            guard remaining > 0 else { continue }
+            if index == reference {
+                player.scheduleSegment(trackFile, startingFrame: start, frameCount: remaining, at: nil,
+                                       completionCallbackType: .dataPlayedBack) { [weak self] _ in
+                    Task { @MainActor in self?.segmentCompleted(token: token) }
+                }
+            } else {
+                player.scheduleSegment(trackFile, startingFrame: start, frameCount: remaining, at: nil)
+            }
+        }
+    }
+
+    /// Mute = volume 0 on that track's node (it keeps playing, so it stays in sync and
+    /// un-mutes instantly). While playing, volume moves over ~30 ms to avoid a click.
+    private func applyMutes(fade: Bool) {
+        for (index, player) in nodes.enumerated() {
+            let target: Float = trackMutes.indices.contains(index) && trackMutes[index] ? 0 : 1
+            rampTasks[index]?.cancel()
+            rampTasks[index] = nil
+            guard fade, player.volume != target else {
+                player.volume = target
+                continue
+            }
+            let from = player.volume
+            rampTasks[index] = Task { @MainActor [weak player] in
+                let steps = 8
+                for step in 1...steps {
+                    try? await Task.sleep(for: .milliseconds(4))
+                    guard !Task.isCancelled, let player else { return }
+                    player.volume = from + (target - from) * Float(step) / Float(steps)
+                }
+            }
         }
     }
 
@@ -341,7 +423,7 @@ public final class AudioEnginePlayer: PlaybackEngine {
 
     private func stopNodes() {
         generation += 1
-        node.stop()
+        for player in nodes { player.stop() }
         clickNode.stop()
         musicStartHost = 0
         isPlaying = false
@@ -354,9 +436,9 @@ public final class AudioEnginePlayer: PlaybackEngine {
         // change notification, so ignore echoes for a moment.
         let wasPlaying = isPlaying
         guard Date().timeIntervalSince(lastOutputApply) > 1 || wasPlaying else { return }
-        if let file {
-            engine.disconnectNodeOutput(node)
-            engine.connect(node, to: engine.mainMixerNode, format: file.processingFormat)
+        for (player, trackFile) in zip(nodes, files) {
+            engine.disconnectNodeOutput(player)
+            engine.connect(player, to: engine.mainMixerNode, format: trackFile.processingFormat)
         }
         applyOutputConfig()
     }

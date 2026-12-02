@@ -33,12 +33,21 @@ let songs: [DemoSong] = [
         Section(name: "Drop 2", start: 140, energy: 1.0), Section(name: "Outro", start: 210, energy: 0.35)])
 ]
 
-func render(_ song: DemoSong, to url: URL) throws {
+/// Parts of the synthetic arrangement; the full mix is their exact sum, so stems line up.
+enum Part: String, CaseIterable { case drums, bass, keys }
+
+/// Renders the full mix to `url`, and each part to `stemURLs[part]` when given.
+func render(_ song: DemoSong, to url: URL, stemURLs: [Part: URL] = [:]) throws {
     let frames = AVAudioFrameCount(song.duration * sampleRate)
     let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 2)!
-    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
-    buffer.frameLength = frames
+    func makeBuffer() -> AVAudioPCMBuffer {
+        let b = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+        b.frameLength = frames
+        return b
+    }
+    let buffer = makeBuffer()
     let left = buffer.floatChannelData![0], right = buffer.floatChannelData![1]
+    let partBuffers = Dictionary(uniqueKeysWithValues: stemURLs.keys.map { ($0, makeBuffer()) })
     let beat = 60 / song.bpm
     var noise: UInt32 = 0x1234_5678
     var sectionIndex = 0
@@ -55,16 +64,30 @@ func render(_ song: DemoSong, to url: URL) throws {
         let hat = white * Float(exp(-off * 60)) * 0.35
         let bass = Float(sin(2 * .pi * Double(song.root) * t)) * 0.35
         let pad = Float(sin(2 * .pi * Double(song.root * 4) * t) + sin(2 * .pi * Double(song.root * 5.04) * t)) * 0.08
-        let s = (kick * 0.6 + bass + pad + (energy > 0.5 ? hat : 0)) * energy * 0.7
-        left[i] = s
-        right[i] = s * 0.97 + hat * 0.05
+        let gain = energy * 0.7
+        let drums = (kick * 0.6 + (energy > 0.5 ? hat : 0)) * gain
+        let parts: [Part: (Float, Float)] = [
+            .drums: (drums, drums * 0.97 + hat * 0.05),
+            .bass: (bass * gain, bass * gain * 0.97),
+            .keys: (pad * gain, pad * gain * 0.97)
+        ]
+        left[i] = parts.values.reduce(0) { $0 + $1.0 }
+        right[i] = parts.values.reduce(0) { $0 + $1.1 }
+        for (part, b) in partBuffers {
+            b.floatChannelData![0][i] = parts[part]!.0
+            b.floatChannelData![1][i] = parts[part]!.1
+        }
     }
 
-    let file = try AVAudioFile(forWriting: url, settings: [
-        AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
-        AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false
-    ])
-    try file.write(from: buffer)
+    func write(_ b: AVAudioPCMBuffer, _ to: URL) throws {
+        let file = try AVAudioFile(forWriting: to, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false
+        ])
+        try file.write(from: b)
+    }
+    try write(buffer, url)
+    for (part, b) in partBuffers { try write(b, stemURLs[part]!) }
 }
 
 let args = CommandLine.arguments
@@ -77,17 +100,27 @@ try FileManager.default.createDirectory(at: audioDir, withIntermediateDirectorie
 try? FileManager.default.removeItem(at: root.appendingPathComponent("Peaks"))
 
 var entries: [[String: Any]] = []
-for song in songs {
+for (index, song) in songs.enumerated() {
     let id = UUID()
     let fileName = "\(id.uuidString).wav"
     print("rendering \(song.title)…")
-    try render(song, to: audioDir.appendingPathComponent(fileName))
-    entries.append([
+    // The first song also ships as stems (drums / bass / keys) to try the stem mixer.
+    let stemNames: [Part: String] = index == 0
+        ? Dictionary(uniqueKeysWithValues: Part.allCases.map { ($0, "\(id.uuidString)-stem-\($0.rawValue).wav") })
+        : [:]
+    try render(song, to: audioDir.appendingPathComponent(fileName),
+               stemURLs: stemNames.mapValues { audioDir.appendingPathComponent($0) })
+    let stems: [[String: Any]] = Part.allCases.compactMap { part in
+        stemNames[part].map { ["id": UUID().uuidString, "name": part.rawValue.uppercased(), "fileName": $0, "isMuted": false] }
+    }
+    var entry: [String: Any] = [
         "id": id.uuidString, "title": song.title, "artist": "Neon District", "fileName": fileName,
         "duration": song.duration, "bpm": song.bpm, "key": song.key, "beatsPerBar": 4, "downbeatOffset": 0.0,
         "formatDescription": "WAV · STEREO",
         "cues": song.sections.map { ["id": UUID().uuidString, "name": $0.name.uppercased(), "time": $0.start] }
-    ])
+    ]
+    if !stems.isEmpty { entry["stems"] = stems }
+    entries.append(entry)
 }
 let doc: [String: Any] = ["version": 1, "setlistName": "Bangkok Nights", "songs": entries]
 let data = try JSONSerialization.data(withJSONObject: doc, options: [.prettyPrinted, .sortedKeys])

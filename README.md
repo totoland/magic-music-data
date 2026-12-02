@@ -1,9 +1,10 @@
 # NEON//CUE
 
-Live backing-track player for **Mac + iPad**: one audio file per song, waveform timeline,
-hot cues on keys 1–9 / big iPad pads, auto BPM + bar grid, metronome and count-in.
+Live backing-track player for **Mac + iPad**: one audio file per song (optionally split into
+stems you can mute live), waveform timeline with zoom, hot cues on keys 1–9 / big iPad pads,
+auto BPM + bar grid, metronome and count-in.
 
-Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · UI reference: [design/](design/)
+Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: [docs/adr/0002-stems.md](docs/adr/0002-stems.md) · UI reference: [design/](design/)
 
 ## Screenshots (iPad, demo library)
 
@@ -18,7 +19,8 @@ Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · UI refe
 | `Packages/NeonCueKit` | Core logic (no UI): models, `ShowController`, AVAudioEngine player + click track, waveform, tempo/downbeat analyzer, JSON library store |
 | `App/` | SwiftUI app (one multiplatform target: macOS 14+, iPadOS 17+) |
 | `project.yml` | XcodeGen spec → `NeonCue.xcodeproj` (generated, don't hand-edit) |
-| `scripts/seed-demo-library.swift` | Synthesises 4 demo tracks + `library.json` for trying the app |
+| `scripts/seed-demo-library.swift` | Synthesises 4 demo tracks + `library.json` (song 1 also ships as drums/bass/keys stems) |
+| `scripts/split-stems.sh` | AI stem separation with Demucs, locally on the Mac |
 
 ## Build & test
 
@@ -46,6 +48,7 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 |---|---|---|
 | Jump to cue + play | `1`–`9` | tap pad (fires on touch-down) |
 | Play / pause | `Space` | PLAY |
+| Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
@@ -54,9 +57,32 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Add cue (snaps to bar; when zoomed only if the playhead is within ~12 pt of a bar line) | `⌘K` (edit mode) | ADD CUE (edit mode) |
 | Zoom waveform in / out / fit | `⌘=` / `⌘−` / `⌘0`, trackpad pinch, `⌘`/`⌥`+scroll | − / + / FIT, pinch |
 | Scroll zoomed waveform | two-finger swipe, drag the overview strip | drag the overview strip (or the waveform under Stage Lock) |
+| Audio output & click routing | `⇧⌘,` or click the OUTPUT footer | tap the OUTPUT footer |
 
 Zoom goes down to a 4 s window (bars + beat lines show), works under Stage Lock (view-only), and pages to follow the playhead while playing.
-| Audio output & click routing | `⇧⌘,` or click the OUTPUT footer | tap the OUTPUT footer |
+
+## Stems (mute parts live)
+
+A song can carry up to 8 stems that play **instead of** its full-mix file, sample-aligned, each
+mutable live (also under Stage Lock); mutes are saved per song. The full mix stays for the
+waveform, Auto BPM, and as the fallback if a stem file goes missing.
+
+1. Make stems — AI separation with [Demucs](https://github.com/facebookresearch/demucs) (MIT), runs locally:
+   ```bash
+   python3.11 -m venv ~/.venvs/demucs && ~/.venvs/demucs/bin/pip install demucs soundfile   # once, ~1 GB (needs ffmpeg: brew install ffmpeg)
+   scripts/split-stems.sh "Night Runner.wav"              # 6 stems: vocals drums bass guitar piano other
+   scripts/split-stems.sh "Night Runner.wav" htdemucs_ft  # 4 stems, cleaner, slower
+   ```
+   Uses the Apple GPU when available (an 89 s song: ~14 s on an M-series GPU, ~30 s on CPU).
+   Demucs stems alone don't sum back to the mix exactly (≈ −16 dB residual on a real song); the
+   script folds that residual into `other.wav`, so **all stems on = the original** (−72 dB).
+   `RESIDUAL=0` keeps the raw model output.
+   Logic Pro's Stem Splitter exports or a producer's multitrack bounce work too (same length as the song).
+2. In the app: select the song → unlock (`⌘L`) → **STEMS…** → select all stem files at once.
+   Names are read from file names (`vocals.wav`, `Song - Guitar.wav` → VOCALS, GUITAR).
+3. **FULL MIX** removes the stems again. Both need playback stopped.
+
+Listen to AI-separated stems through a real PA before a show — artifacts are more audible there.
 
 ## Click routing (keep the metronome off the PA)
 

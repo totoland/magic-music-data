@@ -13,7 +13,8 @@ public struct Cue: Codable, Identifiable, Hashable, Sendable {
     }
 }
 
-/// One song = one audio file (multi-track is intentionally out of scope).
+/// One song = one full-mix audio file, optionally with separated stems that play in its place
+/// (see `Stem`, docs/adr/0002-stems.md).
 public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var id: UUID
     public var title: String
@@ -31,6 +32,11 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     public var formatDescription: String
     /// Always kept sorted by time. Index i is triggered by shortcut key i+1.
     public var cues: [Cue]
+    /// Separated parts played instead of the full mix when present. Optional so older
+    /// libraries still decode; nil/empty = play `fileName`.
+    public var stems: [Stem]?
+
+    public var hasStems: Bool { !(stems ?? []).isEmpty }
 
     public init(
         id: UUID = UUID(),
@@ -43,7 +49,8 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         beatsPerBar: Int? = nil,
         downbeatOffset: TimeInterval? = nil,
         formatDescription: String = "",
-        cues: [Cue] = []
+        cues: [Cue] = [],
+        stems: [Stem]? = nil
     ) {
         self.id = id
         self.title = title
@@ -56,6 +63,7 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
         self.downbeatOffset = downbeatOffset
         self.formatDescription = formatDescription
         self.cues = CueRules.sorted(cues)
+        self.stems = stems
     }
 
     /// Bar/beat grid, available once a BPM is known.

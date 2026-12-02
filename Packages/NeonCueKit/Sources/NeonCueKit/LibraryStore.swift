@@ -97,7 +97,44 @@ public struct LibraryStore: Sendable {
         }
     }
 
+    /// A stem copied into the library, with its measured length for validation.
+    public struct ImportedStem: Sendable {
+        public var stem: Stem
+        public var duration: TimeInterval
+    }
+
+    /// Copies one stem file into the library (named after its song) and reads its length.
+    /// Safe to call off the main thread.
+    public func importStem(from source: URL, songID: UUID) throws -> ImportedStem {
+        try ensureDirectories()
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+
+        let ext = source.pathExtension.isEmpty ? "audio" : source.pathExtension.lowercased()
+        let fileName = "\(songID.uuidString)-stem-\(UUID().uuidString.prefix(8)).\(ext)"
+        let destination = audioDirectory.appending(path: fileName)
+        try FileManager.default.copyItem(at: source, to: destination)
+        do {
+            let file = try AVAudioFile(forReading: destination)
+            let duration = Double(file.length) / file.processingFormat.sampleRate
+            let stem = Stem(name: StemRules.name(fromFileName: source.lastPathComponent), fileName: fileName)
+            return ImportedStem(stem: stem, duration: duration)
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
+
+    public func audioURL(for stem: Stem) -> URL {
+        audioDirectory.appending(path: stem.fileName)
+    }
+
+    public func deleteStemFiles(_ stems: [Stem]) {
+        for stem in stems { try? FileManager.default.removeItem(at: audioURL(for: stem)) }
+    }
+
     public func delete(_ song: Song) {
+        deleteStemFiles(song.stems ?? [])
         try? FileManager.default.removeItem(at: audioURL(for: song))
         try? FileManager.default.removeItem(at: peaksURL(for: song.id))
         try? FileManager.default.removeItem(at: legacyPeaksURL(for: song.id))

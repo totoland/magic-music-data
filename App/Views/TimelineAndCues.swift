@@ -128,7 +128,9 @@ struct WaveformTimeline: View {
 
     private var headerHint: String {
         switch (show.isLocked, viewport.isZoomed) {
-        case (true, false): "SINGLE FILE · \(song.formatDescription)"
+        case (true, false): song.hasStems
+            ? "\(song.stems?.count ?? 0) STEMS · \(song.formatDescription)"
+            : "SINGLE FILE · \(song.formatDescription)"
         case (true, true): "DRAG TO SCROLL"
         case (false, false): "DRAG TO SEEK · EDIT MODE"
         case (false, true): "DRAG TO SEEK · STRIP TO SCROLL"

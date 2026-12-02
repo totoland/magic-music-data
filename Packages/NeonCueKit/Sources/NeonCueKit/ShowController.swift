@@ -258,15 +258,32 @@ public final class ShowController {
         if armedSongID == songID { armedSongID = nil }
         currentTime = 0
         peaks = store.cachedPeaks(for: song) ?? []
-        do {
-            try engine.load(url: store.audioURL(for: song))
-            if announce { status = "\(song.cues.first?.name.uppercased() ?? "START") SELECTED / READY" }
-        } catch {
-            status = "FILE MISSING / RE-IMPORT \(song.title.uppercased())"
-        }
+        loadAudio(for: song, announce: announce)
         if peaks.isEmpty { rebuildPeaks(for: song) }
         applyClickPlan()
         refreshOutputName()
+    }
+
+    /// Stems when the song has them (with their saved mutes), else the full mix. A missing stem
+    /// file falls back to the full mix rather than leaving the song silent.
+    private func loadAudio(for song: Song, announce: Bool) {
+        let ready = "\(song.cues.first?.name.uppercased() ?? "START") SELECTED / READY"
+        if let stems = song.stems, !stems.isEmpty {
+            do {
+                try engine.load(urls: stems.map(store.audioURL(for:)))
+                engine.trackMutes = stems.map(\.isMuted)
+                if announce { status = ready }
+                return
+            } catch {
+                status = "STEMS MISSING / PLAYING FULL MIX"
+            }
+        }
+        do {
+            try engine.load(url: store.audioURL(for: song))
+            if announce && !song.hasStems { status = ready }
+        } catch {
+            status = "FILE MISSING / RE-IMPORT \(song.title.uppercased())"
+        }
     }
 
     private func rebuildPeaks(for song: Song) {
@@ -277,6 +294,81 @@ public final class ShowController {
             guard !Task.isCancelled, let self, self.currentSongID == song.id, let result else { return }
             self.peaks = result
         }
+    }
+
+    // MARK: - Stems
+
+    public var stems: [Stem] { currentSong?.stems ?? [] }
+
+    /// Live control (allowed under Stage Lock, like the metronome): mutes/unmutes one stem
+    /// without interrupting playback. The state is saved with the song.
+    public func toggleStem(at index: Int) {
+        guard var stems = currentSong?.stems, stems.indices.contains(index) else { return }
+        stems[index].isMuted.toggle()
+        let updated = stems
+        mutateCurrentSong { $0.stems = updated }
+        engine.trackMutes = updated.map(\.isMuted)
+        let stem = updated[index]
+        status = stem.isMuted ? "\(stem.name) MUTED" : "\(stem.name) ON"
+    }
+
+    /// Replaces the current song's stems (edit mode, stopped). All-or-nothing: if any file is
+    /// unreadable or doesn't match the song's length, nothing changes.
+    public func attachStems(_ urls: [URL]) async {
+        guard guardEditable(), let song = currentSong, !urls.isEmpty else { return }
+        guard !isPlaying else { status = "STOP PLAYBACK TO CHANGE STEMS"; return }
+        guard urls.count <= StemRules.maxStems else {
+            status = "TOO MANY STEMS / MAX \(StemRules.maxStems) PER SONG"
+            return
+        }
+        isImporting = true
+        defer { isImporting = false }
+        status = "IMPORTING \(urls.count) STEM(S)…"
+        let store = self.store
+        let songID = song.id
+        var imported: [LibraryStore.ImportedStem] = []
+        var problems: [String] = []
+        for url in urls {
+            do {
+                let stem = try await Task.detached(priority: .userInitiated) {
+                    try store.importStem(from: url, songID: songID)
+                }.value
+                imported.append(stem)
+                if abs(stem.duration - song.duration) > StemRules.durationTolerance {
+                    problems.append("\(url.lastPathComponent) \(TimeFormat.minutesSeconds(stem.duration))")
+                }
+            } catch {
+                problems.append("\(url.lastPathComponent) UNREADABLE")
+            }
+        }
+        guard problems.isEmpty else {
+            store.deleteStemFiles(imported.map(\.stem))
+            status = "STEMS REJECTED / SONG IS \(TimeFormat.minutesSeconds(song.duration)): \(problems.joined(separator: ", ").uppercased())"
+            return
+        }
+        guard currentSongID == songID, let index = library.songs.firstIndex(where: { $0.id == songID }) else {
+            store.deleteStemFiles(imported.map(\.stem))
+            return
+        }
+        let old = library.songs[index].stems ?? []
+        let stems = StemRules.uniquelyNamed(StemRules.sorted(imported.map(\.stem)))
+        library.songs[index].stems = stems
+        persist()
+        store.deleteStemFiles(old)
+        load(songID: songID, announce: false)
+        let keys = stems.indices.map(StemRules.keyLabel(at:)).joined()
+        status = "\(stems.count) STEMS READY / MUTE WITH \(keys)"
+    }
+
+    /// Back to the full mix (edit mode, stopped). Deletes the stem files.
+    public func removeStems() {
+        guard guardEditable(), let song = currentSong, song.hasStems else { return }
+        guard !isPlaying else { status = "STOP PLAYBACK TO CHANGE STEMS"; return }
+        let old = song.stems ?? []
+        mutateCurrentSong { $0.stems = nil }
+        store.deleteStemFiles(old)
+        load(songID: song.id, announce: false)
+        status = "STEMS REMOVED / FULL MIX"
     }
 
     // MARK: - Cue editing (edit mode only)

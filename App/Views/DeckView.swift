@@ -17,6 +17,10 @@ struct DeckView: View {
                     SongHeader(song: song, metrics: metrics)
                         .padding(.bottom, isPad ? 18 : 22)
                     WaveformTimeline(song: song, metrics: metrics)
+                    if song.hasStems {
+                        StemStrip(song: song, metrics: metrics)
+                            .padding(.top, 20)
+                    }
                     CueSection(song: song, metrics: metrics)
                         .padding(.top, 22)
                     TransportBar(metrics: metrics)
@@ -156,8 +160,18 @@ struct SongHeader: View {
                 }
                 .foregroundStyle(Color(hex: 0xA4A4B8))
                 if !show.isLocked {
-                    TempoTools(song: song)
-                        .padding(.top, 10)
+                    // One row when it fits, else tempo tools above stem tools.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) {
+                            TempoTools(song: song)
+                            StemTools(song: song)
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            TempoTools(song: song)
+                            StemTools(song: song)
+                        }
+                    }
+                    .padding(.top, 10)
                 }
             }
             Spacer(minLength: 0)

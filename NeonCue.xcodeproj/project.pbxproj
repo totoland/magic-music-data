@@ -13,6 +13,7 @@
 		3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */; };
 		5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089E59A86F2BBB66EE1CFC1E /* RootView.swift */; };
 		6F52D63344005B2470AD81FD /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */; };
+		A83674624C7494A39B53A37A /* StemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */; };
 		B6150194AF137357B52A9DBE /* DeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */; };
 		F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59874B9053BD1828A79D6E4 /* OutputSettings.swift */; };
 		F7597224B62887EE82715582 /* NeonCueKit in Frameworks */ = {isa = PBXBuildFile; productRef = F9ECE59AD583FB1DA467BEE8 /* NeonCueKit */; };
@@ -22,6 +23,7 @@
 		089E59A86F2BBB66EE1CFC1E /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		154CC3DE613F5979F266A388 /* NeonCue.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = NeonCue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		249AF2A2C886B0131193A405 /* NeonCueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonCueApp.swift; sourceTree = "<group>"; };
+		4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StemViews.swift; sourceTree = "<group>"; };
 		60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunchHooks.swift; sourceTree = "<group>"; };
 		66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		899447247AFDA200D3F21036 /* NeonCueKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeonCueKit; path = Packages/NeonCueKit; sourceTree = SOURCE_ROOT; };
@@ -69,6 +71,7 @@
 				D59874B9053BD1828A79D6E4 /* OutputSettings.swift */,
 				089E59A86F2BBB66EE1CFC1E /* RootView.swift */,
 				950AD917322AC9DA67D2CA97 /* SetlistViews.swift */,
+				4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */,
 				D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */,
 			);
 			path = Views;
@@ -160,6 +163,7 @@
 				F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */,
 				5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */,
 				226C8EC47481D012319F150C /* SetlistViews.swift in Sources */,
+				A83674624C7494A39B53A37A /* StemViews.swift in Sources */,
 				6F52D63344005B2470AD81FD /* Theme.swift in Sources */,
 				1D2E2ECDD94762D828CA3677 /* TimelineAndCues.swift in Sources */,
 			);

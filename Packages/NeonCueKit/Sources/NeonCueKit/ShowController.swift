@@ -282,13 +282,22 @@ public final class ShowController {
     // MARK: - Cue editing (edit mode only)
 
     /// Adds a cue at the playhead, snapped to the nearest bar line when the song has a grid.
-    public func addCueAtPlayhead() {
+    /// Where a cue added now would land: the nearest bar line when the song has a grid and the
+    /// playhead is within `tolerance` seconds of it (`nil` = always snap), otherwise the playhead.
+    public func cueTimeAtPlayhead(snapWithin tolerance: TimeInterval? = nil) -> TimeInterval {
+        let time = currentTime
+        guard let song = currentSong, let grid = song.grid else { return time }
+        let snapped = grid.nearestDownbeat(to: time)
+        guard snapped >= 0, snapped <= song.duration else { return time }
+        if let tolerance, abs(snapped - time) > tolerance { return time }
+        return snapped
+    }
+
+    /// Adds a cue at the playhead. `snapWithin`: see `cueTimeAtPlayhead(snapWithin:)` — the zoomed
+    /// timeline passes a small tolerance so a precisely placed playhead is kept as-is.
+    public func addCueAtPlayhead(snapWithin tolerance: TimeInterval? = nil) {
         guard guardEditable(), let song = currentSong else { return }
-        var time = currentTime
-        if let grid = song.grid {
-            let snapped = grid.nearestDownbeat(to: time)
-            if snapped >= 0, snapped <= song.duration { time = snapped }
-        }
+        let time = cueTimeAtPlayhead(snapWithin: tolerance)
         do throws(CueRules.AddError) {
             let result = try CueRules.adding(to: song.cues, at: time, duration: song.duration)
             mutateCurrentSong { $0.cues = result.cues }

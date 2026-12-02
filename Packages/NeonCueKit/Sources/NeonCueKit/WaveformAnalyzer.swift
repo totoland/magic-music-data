@@ -3,11 +3,25 @@ import Foundation
 
 /// Decodes an audio file once and reduces it to normalized peak buckets for drawing.
 public enum WaveformAnalyzer {
+    /// Minimum bucket count (short files still draw a full-width waveform).
     public static let defaultBucketCount = 1_200
+    /// Resolution for zoomed views: 100 buckets/s = 10 ms per bucket, enough for a ~4 s window.
+    public static let peaksPerSecond = 100.0
+    /// Upper bound (one hour at full resolution, ~1.4 MB on disk).
+    public static let maximumBucketCount = 360_000
 
-    public static func peaks(for url: URL, buckets: Int = defaultBucketCount) throws -> [Float] {
+    /// Bucket count for a file of `duration` seconds: time-based, clamped to sane bounds.
+    public static func bucketCount(forDuration duration: TimeInterval) -> Int {
+        guard duration.isFinite, duration > 0 else { return defaultBucketCount }
+        return min(maximumBucketCount, max(defaultBucketCount, Int((duration * peaksPerSecond).rounded(.up))))
+    }
+
+    /// Normalized max-abs peaks. `buckets` defaults to `bucketCount(forDuration:)` of the file.
+    public static func peaks(for url: URL, buckets requested: Int? = nil) throws -> [Float] {
         let file = try AVAudioFile(forReading: url)
         let totalFrames = file.length
+        let buckets = requested
+            ?? bucketCount(forDuration: Double(totalFrames) / file.processingFormat.sampleRate)
         guard totalFrames > 0, buckets > 0 else { return [] }
 
         let format = file.processingFormat // float32, deinterleaved
@@ -45,11 +59,22 @@ public enum WaveformAnalyzer {
 
     /// Down-samples peaks to `count` bars, keeping the loudest value per bar.
     public static func bars(from peaks: [Float], count: Int) -> [Float] {
-        guard !peaks.isEmpty, count > 0 else { return [] }
+        bars(from: peaks, count: count, start: 0, end: 1)
+    }
+
+    /// Bars for the visible part of the song, `start`…`end` as fractions (0…1) of its duration.
+    /// When zoomed past the peak resolution, neighbouring bars repeat the same bucket.
+    public static func bars(from peaks: [Float], count: Int, start: Double, end: Double) -> [Float] {
+        guard !peaks.isEmpty, count > 0, end > start else { return [] }
+        let n = Double(peaks.count)
+        let span = (min(1, end) - max(0, start)) * n
+        let first = max(0, start) * n
         return (0..<count).map { i in
-            let start = i * peaks.count / count
-            let end = max(start + 1, (i + 1) * peaks.count / count)
-            return peaks[start..<min(end, peaks.count)].max() ?? 0
+            let lo = min(peaks.count - 1, Int(first + Double(i) * span / Double(count)))
+            let hi = min(peaks.count, max(lo + 1, Int(first + Double(i + 1) * span / Double(count))))
+            var peak: Float = 0
+            for j in lo..<hi where peaks[j] > peak { peak = peaks[j] }
+            return peak
         }
     }
 

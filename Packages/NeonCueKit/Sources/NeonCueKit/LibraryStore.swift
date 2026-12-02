@@ -27,7 +27,13 @@ public struct LibraryStore: Sendable {
         audioDirectory.appending(path: song.fileName)
     }
 
+    /// `v2` = time-based resolution (`WaveformAnalyzer.peaksPerSecond`). Older fixed-1200 caches are
+    /// ignored and removed, so they rebuild once at the new resolution.
     private func peaksURL(for id: UUID) -> URL {
+        peaksDirectory.appending(path: "\(id.uuidString).v2.peaks")
+    }
+
+    private func legacyPeaksURL(for id: UUID) -> URL {
         peaksDirectory.appending(path: "\(id.uuidString).peaks")
     }
 
@@ -94,12 +100,16 @@ public struct LibraryStore: Sendable {
     public func delete(_ song: Song) {
         try? FileManager.default.removeItem(at: audioURL(for: song))
         try? FileManager.default.removeItem(at: peaksURL(for: song.id))
+        try? FileManager.default.removeItem(at: legacyPeaksURL(for: song.id))
     }
 
     // MARK: - Waveform cache
 
     public func cachedPeaks(for song: Song) -> [Float]? {
-        guard let data = try? Data(contentsOf: peaksURL(for: song.id)), !data.isEmpty else { return nil }
+        guard let data = try? Data(contentsOf: peaksURL(for: song.id)), !data.isEmpty else {
+            try? FileManager.default.removeItem(at: legacyPeaksURL(for: song.id))
+            return nil
+        }
         return WaveformAnalyzer.decode(data)
     }
 

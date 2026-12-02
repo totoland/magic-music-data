@@ -655,3 +655,145 @@ func tempFile(_ name: String) throws -> URL {
         player.stop()
     }
 }
+
+// MARK: - Waveform zoom
+
+@Suite struct TimelineViewportTests {
+    @Test func startsFittedAndMapsWholeSong() {
+        let v = TimelineViewport(duration: 200)
+        #expect(!v.isZoomed && v.zoom == 1)
+        #expect(v.x(for: 100, width: 1000) == 500)
+        #expect(v.time(at: 250, width: 1000) == 50)
+        #expect(v.time(at: -20, width: 1000) == 0)          // clamped to the window
+        #expect(v.snapTolerance(width: 1000) == nil)          // fit view: always snap to the bar
+    }
+
+    @Test func zoomKeepsAnchorUnderThePointer() {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 4, anchor: 50)                             // 50 s sat at x = 25 %
+        #expect(v.length == 50)
+        #expect(abs(v.x(for: 50, width: 1000) - 250) < 1e-9)
+        #expect(v.isZoomed && v.zoom == 4)
+        v.zoom(by: 1 / 4, anchor: 50)
+        #expect(!v.isZoomed)
+    }
+
+    @Test func zoomIsClampedToMinimumWindowAndSong() {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 1_000, anchor: 199)
+        #expect(v.length == TimelineViewport.minimumLength)
+        #expect(!v.canZoomIn)
+        #expect(v.end <= 200 && v.contains(199))
+        v.zoom(by: 0.0001, anchor: 0)
+        #expect(v.start == 0 && v.length == 200)
+
+        var short = TimelineViewport(duration: 2)             // shorter than the minimum window
+        short.zoom(by: 8, anchor: 1)
+        #expect(!short.isZoomed && !short.canZoomIn)
+    }
+
+    @Test func anchorOutsideWindowZoomsAroundCenter() {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 4, anchor: 0)                              // window 0…50
+        v.zoom(by: 2, anchor: 150)                            // not visible → around 25
+        #expect(v.start == 12.5 && v.length == 25)
+    }
+
+    @Test func panAndCenterStayInsideTheSong() {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 10, anchor: 0)                             // 20 s window
+        v.pan(by: -5)
+        #expect(v.start == 0)
+        v.pan(by: 500)
+        #expect(v.start == 180 && v.end == 200)
+        v.center(on: 100)
+        #expect(v.start == 90)
+        v.fit()
+        #expect(v == TimelineViewport(duration: 200))
+    }
+
+    @Test func followPagesWhilePlayingAndOnJumps() {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 10, anchor: 0)                             // 0…20
+        var moved = v.follow(from: 10, to: 10.02)
+        #expect(!moved)                                       // inside: nothing
+        moved = v.follow(from: 18.39, to: 18.41)
+        #expect(moved)                                        // crossed the 92 % edge → page
+        #expect(abs(v.start - (18.41 - 20 * 0.08)) < 1e-9)
+        moved = v.follow(from: v.start + 5, to: 150)
+        #expect(moved)                                        // cue jump out of view
+        #expect(v.contains(150))
+        v.setStart(0)                                         // user scrolled away while playing
+        moved = v.follow(from: 150, to: 150.02)
+        #expect(!moved)                                       // …leave it alone
+        moved = v.follow(from: 150.02, to: 0)
+        #expect(!moved)                                       // stop → 0 is already visible
+        #expect(v.start == 0)
+
+        var fitted = TimelineViewport(duration: 200)
+        moved = fitted.follow(from: 0, to: 150)
+        #expect(!moved)                                       // never moves when not zoomed
+    }
+
+    @Test func snapToleranceShrinksWithZoom() throws {
+        var v = TimelineViewport(duration: 200)
+        v.zoom(by: 10, anchor: 0)                             // 20 s over 1000 pt = 0.02 s/pt
+        let tolerance = try #require(v.snapTolerance(width: 1000))
+        #expect(abs(tolerance - TimelineViewport.snapDistance * 0.02) < 1e-9)
+    }
+}
+
+@Suite struct ZoomPeaksTests {
+    @Test func bucketCountFollowsDuration() {
+        #expect(WaveformAnalyzer.bucketCount(forDuration: 2) == WaveformAnalyzer.defaultBucketCount)
+        #expect(WaveformAnalyzer.bucketCount(forDuration: 240) == 24_000)
+        #expect(WaveformAnalyzer.bucketCount(forDuration: 99_999) == WaveformAnalyzer.maximumBucketCount)
+        #expect(WaveformAnalyzer.bucketCount(forDuration: .nan) == WaveformAnalyzer.defaultBucketCount)
+    }
+
+    @Test func barsForVisibleWindow() {
+        let peaks: [Float] = (0..<100).map { Float($0) / 99 }
+        let left = WaveformAnalyzer.bars(from: peaks, count: 5, start: 0, end: 0.1)
+        #expect(left.count == 5 && left.last! <= Float(10) / 99 + 1e-6)
+        let right = WaveformAnalyzer.bars(from: peaks, count: 4, start: 0.9, end: 1)
+        #expect(right.last == 1)
+        // Zoomed past the resolution: bars repeat buckets instead of going empty.
+        let deep = WaveformAnalyzer.bars(from: peaks, count: 50, start: 0.5, end: 0.52)
+        #expect(deep.count == 50 && deep.allSatisfy { $0 >= 0.49 && $0 <= 0.53 })
+    }
+
+    @Test func longImportUsesTimeBasedResolutionAndReplacesLegacyCache() throws {
+        let store = LibraryStore(root: tempRoot())
+        let source = try tempFile("Long Song.wav")
+        try makeWAV(seconds: 30, at: source)
+        let song = try store.importAudio(from: source)
+        #expect(store.cachedPeaks(for: song)?.count == 3_000)
+
+        // A pre-zoom cache (fixed 1200 buckets, old file name) is ignored and rebuilt.
+        let legacy = store.peaksDirectory.appending(path: "\(song.id.uuidString).peaks")
+        try WaveformAnalyzer.encode([Float](repeating: 0.5, count: 1_200)).write(to: legacy)
+        try FileManager.default.removeItem(at: store.peaksDirectory.appending(path: "\(song.id.uuidString).v2.peaks"))
+        #expect(store.cachedPeaks(for: song) == nil)
+        #expect(!FileManager.default.fileExists(atPath: legacy.path))
+        #expect(try store.peaks(for: song).count == 3_000)
+    }
+}
+
+@MainActor @Suite struct ZoomSnapControllerTests {
+    @Test func zoomedAddCueKeepsPrecisePlayheadButSnapsWhenClose() throws {
+        var s = song("Grid", cues: [("INTRO", 0)])
+        s.bpm = 120; s.downbeatOffset = 0.5                   // bars every 2 s from 0.5
+        let (show, _) = try makeController(songs: [s])
+        show.toggleLock()
+
+        _ = show.seek(to: 11.3)
+        #expect(show.cueTimeAtPlayhead() == 10.5)             // fit view: always the bar
+        #expect(show.cueTimeAtPlayhead(snapWithin: 0.25) == 11.3)
+        show.addCueAtPlayhead(snapWithin: 0.25)
+        #expect(show.currentSong?.cues.map(\.time) == [0, 11.3])
+
+        _ = show.seek(to: 20.6)                               // 0.1 s after bar 11 (20.5)
+        show.addCueAtPlayhead(snapWithin: 0.25)
+        #expect(show.currentSong?.cues.last?.time == 20.5)
+    }
+}

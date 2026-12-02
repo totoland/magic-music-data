@@ -51,7 +51,11 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Stage Lock / Edit mode | `⌘L` | lock button |
 | Import audio | `⌘O` or drop files | IMPORT |
 | Auto BPM + bars | `⌘B` (edit mode) | AUTO BPM (edit mode) |
-| Add cue (snaps to bar) | `⌘K` (edit mode) | ADD CUE (edit mode) |
+| Add cue (snaps to bar; when zoomed only if the playhead is within ~12 pt of a bar line) | `⌘K` (edit mode) | ADD CUE (edit mode) |
+| Zoom waveform in / out / fit | `⌘=` / `⌘−` / `⌘0`, trackpad pinch, `⌘`/`⌥`+scroll | − / + / FIT, pinch |
+| Scroll zoomed waveform | two-finger swipe, drag the overview strip | drag the overview strip (or the waveform under Stage Lock) |
+
+Zoom goes down to a 4 s window (bars + beat lines show), works under Stage Lock (view-only), and pages to follow the playhead while playing.
 | Audio output & click routing | `⇧⌘,` or click the OUTPUT footer | tap the OUTPUT footer |
 
 ## Click routing (keep the metronome off the PA)

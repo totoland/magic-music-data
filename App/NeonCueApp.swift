@@ -65,6 +65,26 @@ final class UIState {
     var editingSongID: UUID?
     var renamingCue: Cue?
     var renameText = ""
+
+    /// Waveform zoom/pan (view-only, allowed under Stage Lock). Resets to "fit" per song.
+    var timeline = TimelineViewport()
+    var timelineSongID: UUID?
+    /// Last laid-out timeline width in points (for zoom-aware cue snapping).
+    var timelineWidth: Double = 0
+
+    /// Snap tolerance for "Add Cue" at the current zoom (`nil` = always snap to the bar).
+    var cueSnapTolerance: TimeInterval? { timeline.snapTolerance(width: timelineWidth) }
+
+    func showTimeline(for song: Song) {
+        guard timelineSongID != song.id || timeline.duration != song.duration else { return }
+        timelineSongID = song.id
+        timeline = TimelineViewport(duration: song.duration)
+    }
+
+    /// Zoom buttons / shortcuts anchor on the playhead when it is visible, else the window center.
+    func zoomTimeline(by factor: Double, playhead: TimeInterval) {
+        timeline.zoom(by: factor, anchor: playhead)
+    }
 }
 
 #if os(macOS)
@@ -94,9 +114,21 @@ struct ShowCommands: Commands {
             Button("Set Bar 1 at Playhead") { show.setDownbeatAtPlayhead() }
                 .disabled(show.isLocked || show.currentGrid == nil)
             Divider()
-            Button("Add Cue at Playhead") { show.addCueAtPlayhead() }
+            Button("Add Cue at Playhead") { show.addCueAtPlayhead(snapWithin: ui.cueSnapTolerance) }
                 .keyboardShortcut("k")
                 .disabled(show.isLocked)
+        }
+        CommandGroup(after: .toolbar) {
+            Button("Zoom In Waveform") { ui.zoomTimeline(by: TimelineViewport.zoomStep, playhead: show.currentTime) }
+                .keyboardShortcut("=")
+                .disabled(!ui.timeline.canZoomIn)
+            Button("Zoom Out Waveform") { ui.zoomTimeline(by: 1 / TimelineViewport.zoomStep, playhead: show.currentTime) }
+                .keyboardShortcut("-")
+                .disabled(!ui.timeline.isZoomed)
+            Button("Fit Whole Song") { ui.timeline.fit() }
+                .keyboardShortcut("0")
+                .disabled(!ui.timeline.isZoomed)
+            Divider()
         }
     }
 }

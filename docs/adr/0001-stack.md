@@ -36,7 +36,7 @@
 
 1. **MVP (now)**: import, setlist, waveform, cues 1–9, transport, Stage Lock, persistence.
 2. **Stage hardening**: ✅ output device picker (Mac) + click on separate outputs (split L/R or pair 3–4+; two engines with `channelMap`, mute-on-unavailable). Next: quantized jumps (bar grid exists), MIDI/footswitch via CoreMIDI.
-3. **Show tooling**: multiple setlists, iCloud Drive export/import of a show bundle, waveform zoom, drag-to-move cues.
+3. **Show tooling**: ✅ waveform zoom (100 peaks/s cache, 1×→4 s window, pinch/⌘-scroll/⌘=, overview strip, follow-playhead paging, zoom-aware cue snapping). Next: drag-to-move cues, multiple setlists, iCloud Drive export/import of a show bundle.
 
 ## Risks
 

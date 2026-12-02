@@ -32,7 +32,7 @@ Click-routing check on a real audio interface (macOS only; prints automated chec
 cd Packages/NeonCueKit && swift run -c release NeonCueHardwareCheck "<device name substring>" 3   # or 5, 7… or split
 ```
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`.
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`.
 
 ## Architecture
 
@@ -71,7 +71,11 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 ### Analysis
 
 - **`WaveformAnalyzer`:** normalized max-abs peaks.
-  - 1200 buckets per song, cached as raw Float32 under `Peaks/`.
+  - Time-based resolution: 100 buckets/s (min 1200, max 360k), cached as raw Float32 under `Peaks/<id>.v2.peaks`.
+  - Older `<id>.peaks` caches (fixed 1200) are deleted and rebuilt on first load. Bump the file suffix if the format changes again.
+- **`TimelineViewport`:** pure zoom/pan model (start, length, follow-playhead paging, zoom-aware snap tolerance).
+  - Lives in `UIState.timeline` (view state, not show state), reset per song.
+  - Zoom is allowed under Stage Lock. Under lock a waveform drag pans; in edit mode it scrubs.
   - Downsampled for drawing.
 - **`TempoAnalyzer`:** produces `TempoEstimate` (bpm, downbeatOffset, beatsPerBar, confidence). Pipeline:
   1. 2-band onset flux

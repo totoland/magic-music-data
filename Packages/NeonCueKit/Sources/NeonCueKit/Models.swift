@@ -35,8 +35,13 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     /// Separated parts played instead of the full mix when present. Optional so older
     /// libraries still decode; nil/empty = play `fileName`.
     public var stems: [Stem]?
+    /// true = play the full-mix file even though stems exist (STEMS / FULL MIX switch; the stem
+    /// files are kept). Optional so older libraries decode; nil = play the stems.
+    public var playsFullMix: Bool?
 
     public var hasStems: Bool { !(stems ?? []).isEmpty }
+    /// The stems are what plays (they exist and the song isn't switched to its full mix).
+    public var usesStems: Bool { hasStems && playsFullMix != true }
 
     public init(
         id: UUID = UUID(),

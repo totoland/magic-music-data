@@ -11,12 +11,18 @@ public struct Stem: Codable, Identifiable, Hashable, Sendable {
     public var fileName: String
     /// Persisted per song: a part the band plays live usually stays muted all night.
     public var isMuted: Bool
+    /// Level trim in dB (`StemRules.gainRange`). Optional so older libraries decode; nil = 0 dB.
+    public var gainDB: Double?
 
-    public init(id: UUID = UUID(), name: String, fileName: String, isMuted: Bool = false) {
+    /// Level in dB, 0 = as separated.
+    public var gain: Double { gainDB ?? 0 }
+
+    public init(id: UUID = UUID(), name: String, fileName: String, isMuted: Bool = false, gainDB: Double? = nil) {
         self.id = id
         self.name = name
         self.fileName = fileName
         self.isMuted = isMuted
+        self.gainDB = gainDB
     }
 }
 
@@ -27,6 +33,27 @@ public enum StemRules {
     /// Stems must line up with the song: separated stems match to the sample, exported ones
     /// may carry a short tail. Anything further off is the wrong file.
     public static let durationTolerance: TimeInterval = 2
+
+    /// Per-stem level: cut down to −24 dB, boost up to +6 dB (2×). More boost would clip the
+    /// summed mix on the PA; turn the other stems down instead.
+    public static let gainRange: ClosedRange<Double> = -24...6
+    /// Step for the − / + buttons.
+    public static let gainStep: Double = 1
+
+    /// Clamped to `gainRange`, rounded to 0.5 dB so saved levels read cleanly.
+    public static func clampedGain(_ dB: Double) -> Double {
+        guard dB.isFinite else { return 0 }
+        return (min(max(dB, gainRange.lowerBound), gainRange.upperBound) * 2).rounded() / 2
+    }
+
+    /// "+3 dB", "−4.5 dB", "0 dB".
+    public static func gainLabel(_ dB: Double) -> String {
+        let value = clampedGain(dB)
+        if value == 0 { return "0 dB" }
+        let magnitude = abs(value)
+        let number = magnitude == magnitude.rounded() ? String(Int(magnitude)) : String(format: "%.1f", magnitude)
+        return (value > 0 ? "+" : "\u{2212}") + number + " dB"
+    }
 
     /// Canonical order so the same part always lands on the same key.
     static let order = ["VOCALS", "BACKING VOX", "DRUMS", "PERC", "BASS", "GUITAR", "PIANO", "KEYS",

@@ -25,6 +25,7 @@ final class FakeEngine: PlaybackEngine {
 
     var loadedBatches: [[URL]] = []
     var trackMutes: [Bool] = []
+    var trackGains: [Double] = []
     /// URLs that fail to load (simulates a missing stem file).
     var failing: Set<URL> = []
 
@@ -33,6 +34,7 @@ final class FakeEngine: PlaybackEngine {
         loaded.append(contentsOf: urls)
         loadedBatches.append(urls)
         trackMutes = Array(repeating: false, count: urls.count)
+        trackGains = Array(repeating: 0, count: urls.count)
         currentTime = 0
         isPlaying = false
     }
@@ -895,7 +897,7 @@ func tempFile(_ name: String) throws -> URL {
         #expect(leftovers.allSatisfy { !$0.contains("-stem-") })
     }
 
-    @Test func changingStemsRequiresStoppedAndRemoveDeletesFiles() async throws {
+    @Test func changingStemsRequiresStoppedAndDeleteRemovesFiles() async throws {
         let (show, engine, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("other.wav", 2)])
         show.toggleLock()
         show.togglePlay()
@@ -906,10 +908,81 @@ func tempFile(_ name: String) throws -> URL {
         await show.attachStems(urls)
         let files = show.stems.map { store.audioURL(for: $0) }
         #expect(files.count == 2)
-        show.removeStems()
+        show.deleteStems()
         #expect(show.stems.isEmpty)
+        #expect(show.status == "STEMS DELETED / FULL MIX")
         #expect(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
         #expect(engine.loadedBatches.last?.map(\.lastPathComponent) == ["mix.wav"])
+    }
+
+    /// Regression: FULL MIX used to delete the stems, so going back meant splitting again.
+    @Test func fullMixSwitchKeepsStemsMutesAndLevels() async throws {
+        let (show, engine, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("drums.wav", 2)])
+        show.toggleLock()
+        await show.attachStems(urls)
+        show.toggleStem(at: 1)
+        show.setStemGain(at: 0, to: 4)
+        let files = show.stems.map { store.audioURL(for: $0) }
+
+        show.togglePlay()
+        show.setPlaysFullMix(true)                         // not while playing
+        #expect(show.currentSong?.usesStems == true)
+        #expect(show.status == "STOP PLAYBACK TO SWITCH STEMS / FULL MIX")
+        show.stop()
+
+        show.setPlaysFullMix(true)
+        #expect(engine.loadedBatches.last?.map(\.lastPathComponent) == ["mix.wav"])
+        #expect(engine.trackGains == [0])
+        #expect(show.stems.count == 2)                     // kept…
+        #expect(files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })   // …on disk too
+        show.toggleStem(at: 0)                             // no mute on a full-mix song
+        #expect(show.stems[0].isMuted == false)
+
+        // Survives a relaunch as "full mix", then switches back with nothing re-split.
+        let reopened = FakeEngine()
+        let relaunched = ShowController(engine: reopened, store: store)
+        #expect(reopened.loadedBatches.last?.map(\.lastPathComponent) == ["mix.wav"])
+        relaunched.toggleLock()
+        relaunched.setPlaysFullMix(false)
+        #expect(reopened.loadedBatches.last?.map(\.lastPathComponent) == relaunched.stems.map(\.fileName))
+        #expect(reopened.trackMutes == [false, true])
+        #expect(reopened.trackGains == [4, 0])
+    }
+
+    @Test func stemLevelsAreLiveClampedAndSaved() async throws {
+        let (show, engine, store, urls) = try setup(stemFiles: [("vocals.wav", 2), ("bass.wav", 2)])
+        show.toggleLock()
+        await show.attachStems(urls)
+        show.toggleLock()                                  // Stage Lock + playing: still allowed
+        show.togglePlay()
+
+        show.setStemGain(at: 1, to: 2.3, save: false)      // dragging: live, not saved yet
+        #expect(engine.trackGains == [0, 2.5])
+        #expect(engine.isPlaying)
+        #expect(try store.load().songs[0].stems?[1].gainDB == nil)
+        show.setStemGain(at: 1, to: 2.3)                   // released
+        #expect(try store.load().songs[0].stems?[1].gainDB == 2.5)
+
+        show.setStemGain(at: 0, to: 40)
+        #expect(engine.trackGains[0] == StemRules.gainRange.upperBound)
+        #expect(show.status == "VOCALS +6 dB")
+        show.nudgeStemGain(at: 1, by: -1)
+        #expect(engine.trackGains == [6, 1.5])
+        show.setStemGain(at: 1, to: -100)
+        #expect(engine.trackGains[1] == StemRules.gainRange.lowerBound)
+        #expect(show.status == "BASS \u{2212}24 dB")
+
+        show.resetStemGains()
+        #expect(engine.trackGains == [0, 0])
+        #expect(try store.load().songs[0].stems?.allSatisfy { $0.gainDB == nil } == true)
+        #expect(StemRules.gainLabel(-4.5) == "\u{2212}4.5 dB" && StemRules.gainLabel(0) == "0 dB")
+    }
+
+    @Test func stemsWithoutLevelsStillDecode() throws {
+        let legacy = #"{"version":1,"setlistName":"Old","songs":[{"id":"8D7C2E4C-1F2A-4B7D-9E0F-0A1B2C3D4E5F","title":"A","artist":"","fileName":"a.wav","duration":10,"formatDescription":"","cues":[],"stems":[{"id":"9D7C2E4C-1F2A-4B7D-9E0F-0A1B2C3D4E5F","name":"VOCALS","fileName":"v.wav","isMuted":true}]}]}"#
+        let song = try JSONDecoder().decode(LibraryDocument.self, from: Data(legacy.utf8)).songs[0]
+        #expect(song.usesStems && song.playsFullMix == nil)
+        #expect(song.stems?[0].gain == 0 && song.stems?[0].isMuted == true)
     }
 
     @Test func missingStemFallsBackToFullMix() async throws {
@@ -952,6 +1025,7 @@ func tempFile(_ name: String) throws -> URL {
         do { try player.play() } catch PlaybackError.engineStart { return }
         try await Task.sleep(for: .milliseconds(250))
         player.trackMutes = [true, false, true]
+        player.trackGains = [6, -24, 0]                    // boost/cut live, no glitch in transport
         #expect(player.isPlaying)
         #expect(player.currentTime > 0.4)
 

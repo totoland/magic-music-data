@@ -265,14 +265,16 @@ public final class ShowController {
         refreshOutputName()
     }
 
-    /// Stems when the song has them (with their saved mutes), else the full mix. A missing stem
-    /// file falls back to the full mix rather than leaving the song silent.
+    /// Stems when the song has them (with their saved mutes and levels) and isn't switched to
+    /// FULL MIX, else the full mix. A missing stem file falls back to the full mix rather than
+    /// leaving the song silent.
     private func loadAudio(for song: Song, announce: Bool) {
         let ready = "\(song.cues.first?.name.uppercased() ?? "START") SELECTED / READY"
-        if let stems = song.stems, !stems.isEmpty {
+        if song.usesStems, let stems = song.stems {
             do {
                 try engine.load(urls: stems.map(store.audioURL(for:)))
                 engine.trackMutes = stems.map(\.isMuted)
+                engine.trackGains = stems.map(\.gain)
                 if announce { status = ready }
                 return
             } catch {
@@ -282,6 +284,7 @@ public final class ShowController {
         do {
             try engine.load(url: store.audioURL(for: song))
             if announce && !song.hasStems { status = ready }
+            if announce && song.hasStems && !song.usesStems { status = "FULL MIX / STEMS KEPT, SWITCH BACK ANY TIME" }
         } catch {
             status = "FILE MISSING / RE-IMPORT \(song.title.uppercased())"
         }
@@ -305,12 +308,61 @@ public final class ShowController {
     /// without interrupting playback. The state is saved with the song.
     public func toggleStem(at index: Int) {
         guard var stems = currentSong?.stems, stems.indices.contains(index) else { return }
+        guard currentSong?.usesStems == true else { status = "PLAYING FULL MIX / SWITCH TO STEMS TO MUTE"; return }
         stems[index].isMuted.toggle()
         let updated = stems
         mutateCurrentSong { $0.stems = updated }
         engine.trackMutes = updated.map(\.isMuted)
         let stem = updated[index]
         status = stem.isMuted ? "\(stem.name) MUTED" : "\(stem.name) ON"
+    }
+
+    /// Live control (allowed under Stage Lock, like mute): sets one stem's level in dB, clamped to
+    /// `StemRules.gainRange`. Applies immediately; `save: false` while a slider is being dragged
+    /// (one disk write when it's released).
+    public func setStemGain(at index: Int, to dB: Double, save: Bool = true) {
+        guard let songIndex = library.songs.firstIndex(where: { $0.id == currentSongID }),
+              var stems = library.songs[songIndex].stems, stems.indices.contains(index) else { return }
+        let value = StemRules.clampedGain(dB)
+        if stems[index].gain != value {
+            stems[index].gainDB = value == 0 ? nil : value
+            library.songs[songIndex].stems = stems
+            if library.songs[songIndex].usesStems { engine.trackGains = stems.map(\.gain) }
+        }
+        status = "\(stems[index].name) \(StemRules.gainLabel(value))"
+        if save { persist() }
+    }
+
+    /// − / + buttons: one `StemRules.gainStep`.
+    public func nudgeStemGain(at index: Int, by steps: Double) {
+        guard stems.indices.contains(index) else { return }
+        let stem = stems[index]
+        setStemGain(at: index, to: stem.gain + steps * StemRules.gainStep)
+    }
+
+    /// Every stem back to 0 dB (live; mutes are kept).
+    public func resetStemGains() {
+        guard var stems = currentSong?.stems, !stems.isEmpty else { return }
+        for i in stems.indices { stems[i].gainDB = nil }
+        let updated = stems
+        mutateCurrentSong { $0.stems = updated }
+        if currentSong?.usesStems == true { engine.trackGains = updated.map(\.gain) }
+        status = "STEM LEVELS RESET / 0 dB"
+    }
+
+    /// STEMS / FULL MIX switch (edit mode, stopped). Never deletes anything: the stems, their
+    /// mutes and levels stay with the song, so switching back needs no new split.
+    public func setPlaysFullMix(_ fullMix: Bool) {
+        guard guardEditable(), let song = currentSong, song.hasStems, splitProgress == nil else { return }
+        guard song.usesStems == fullMix else { return }
+        guard !isPlaying else { status = "STOP PLAYBACK TO SWITCH STEMS / FULL MIX"; return }
+        mutateCurrentSong { $0.playsFullMix = fullMix ? true : nil }
+        load(songID: song.id, announce: false)
+        if fullMix {
+            status = "FULL MIX / STEMS KEPT, SWITCH BACK ANY TIME"
+        } else if currentSong?.usesStems == true {
+            status = "\(stems.count) STEMS / MUTE WITH \(stems.indices.map(StemRules.keyLabel(at:)).joined())"
+        }
     }
 
     /// Replaces the current song's stems (edit mode, stopped). All-or-nothing: if any file is
@@ -364,6 +416,7 @@ public final class ShowController {
         let old = library.songs[index].stems ?? []
         let stems = StemRules.uniquelyNamed(StemRules.sorted(imported.map(\.stem)))
         library.songs[index].stems = stems
+        library.songs[index].playsFullMix = nil   // new stems → play them
         persist()
         store.deleteStemFiles(old)
         if currentSongID == songID { load(songID: songID, announce: false) }
@@ -431,15 +484,16 @@ public final class ShowController {
         return splitProgress == nil
     }
 
-    /// Back to the full mix (edit mode, stopped). Deletes the stem files.
-    public func removeStems() {
+    /// Deletes the stems for good (edit mode, stopped): files, mutes and levels. The UI asks
+    /// first; to just hear the full mix, use `setPlaysFullMix(true)` instead.
+    public func deleteStems() {
         guard guardEditable(), let song = currentSong, song.hasStems, splitProgress == nil else { return }
         guard !isPlaying else { status = "STOP PLAYBACK TO CHANGE STEMS"; return }
         let old = song.stems ?? []
-        mutateCurrentSong { $0.stems = nil }
+        mutateCurrentSong { $0.stems = nil; $0.playsFullMix = nil }
         store.deleteStemFiles(old)
         load(songID: song.id, announce: false)
-        status = "STEMS REMOVED / FULL MIX"
+        status = "STEMS DELETED / FULL MIX"
     }
 
     // MARK: - Cue editing (edit mode only)

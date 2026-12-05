@@ -51,6 +51,7 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Jump to cue + play | `1`–`9` | tap pad (fires on touch-down) |
 | Play / pause | `Space` | PLAY |
 | Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
+| Stem level (−24 … +6 dB) | LEVELS → slider or − / + (1 dB), double-click the dB value = 0 dB | LEVELS → slider or − / + |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
@@ -70,7 +71,7 @@ A song can carry up to 8 stems that play **instead of** its full-mix file, sampl
 mutable live (also under Stage Lock); mutes are saved per song. The full mix stays for the
 waveform, Auto BPM, and as the fallback if a stem file goes missing.
 
-**In the app:** select the song → unlock (`⌘L`) → **AI SPLIT**. The song is split on the device
+**In the app:** select the song → unlock (`⌘L`) → **AI SPLIT** (once per song; the stems are saved). The song is split on the device
 into 6 stems (vocals, drums, bass, guitar, piano, other) with [Demucs](https://github.com/facebookresearch/demucs)
 (MIT) converted to Core ML. An 89 s song takes ~15 s on an M-series Mac; playback is blocked
 until it finishes or you press CANCEL. All stems on = the original mix.
@@ -100,7 +101,13 @@ Without it the app still builds; AI SPLIT is disabled.
    Logic Pro's Stem Splitter exports or a producer's multitrack bounce work too (same length as the song).
 2. In the app: select the song → unlock (`⌘L`) → **STEMS…** → select all stem files at once.
    Names are read from file names (`vocals.wav`, `Song - Guitar.wav` → VOCALS, GUITAR).
-3. **FULL MIX** removes the stems again. Both need playback stopped.
+3. **STEMS | FULL MIX** switches what plays without deleting anything (A/B with the original,
+   then back, no new split). **⋯ → Delete Stems…** removes them for good. Both need playback stopped.
+
+**Levels:** **LEVELS** (stem strip header) opens a row under each stem: slider for quick moves,
+− / + for exact 1 dB steps, double-tap the value for 0 dB, **0 dB ALL** resets. Works live and under
+Stage Lock; saved per song. Boost tops out at +6 dB: past that the summed mix clips, so turn the
+other stems down instead. A boosted stem shows its level on the pad in the accent color.
 
 Listen to AI-separated stems through a real PA before a show — artifacts are more audible there.
 

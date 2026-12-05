@@ -18,7 +18,9 @@ to be a playback feature, not only a prep step.
 | Model | `Song.stems: [Stem]?` (optional → old libraries decode). The original full-mix file stays: waveform, Auto BPM, and the **fallback** when a stem file is missing. |
 | Engine | One `AVAudioPlayerNode` per stem in the music engine. All stems are scheduled from the same song time and started on **one host timestamp**, so they stay sample-aligned through cue jumps and the count-in. The longest file is the playhead/end-of-song reference. |
 | Mute | Node volume 0 with a ~30 ms fade. The node keeps playing, so un-mute is instant and sync never drifts. Mutes are saved per song. |
-| Live rules | Stem mute is a performance control: allowed under Stage Lock (like metronome). Attaching/replacing/removing stems is setup: edit mode **and** stopped. |
+| Level (added 2026-12-05) | Per stem −24…+6 dB on a bypassed 1-band `AVAudioUnitEQ` (`globalGain`) after each player, since node volume can't exceed 1. Live, allowed under Stage Lock, saved per song (`Stem.gainDB`, optional). Measured exact (+6.00 / −24.00 dB) in an offline render. |
+| Full mix (changed 2026-12-05) | STEMS / FULL MIX is a switch (`Song.playsFullMix`, optional) that keeps the stem files, mutes and levels. It used to delete the stems, so A/B against the original meant splitting again (user report). Deleting is now a separate, confirmed action. |
+| Live rules | Stem mute and level are performance controls: allowed under Stage Lock (like metronome). Attaching/replacing/deleting stems and the STEMS / FULL MIX switch are setup: edit mode **and** stopped. |
 | Validation | All-or-nothing attach, max 8 stems, each within ±2 s of the song length; otherwise nothing changes. |
 | Controls | Mac keys `Q W E R T Y U I` (row under cue keys 1–9); iPad stem pads fire on touch-down when locked. |
 | Separation | **In the app (AI SPLIT, edit mode, stopped)** on Mac and iPad: Demucs `htdemucs_6s` (MIT) converted to Core ML, see "In-app separation" below. Alternatives that attach the same way: `scripts/split-stems.sh` (Demucs CLI), Logic's Stem Splitter, a producer's multitrack export. |
@@ -59,7 +61,7 @@ The user expected STEMS to split the song itself, so the model ships inside the 
 ## Evolution path
 
 1. ✅ Stems attach + live mute + Demucs script.
-2. Per-stem level/pan, mute groups ("band plays guitar + keys"), stems routed to separate outputs
+2. ✅ Per-stem level (−24…+6 dB). Next: pan, mute groups ("band plays guitar + keys"), stems routed to separate outputs
    (e.g. guide vocal to in-ears only, reusing the click routing).
 3. Auto BPM / downbeat from the drums stem when present.
 4. ✅ In-app separation on Mac + iPad (Core ML Demucs, CPU).

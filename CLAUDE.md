@@ -44,7 +44,7 @@ YouTube import (Mac only; ~124 MB yt-dlp folder build in gitignored `Vendor/`; w
 scripts/fetch-yt-dlp.sh            # latest, SHA-256 checked; or pass a version, e.g. 2026.11.23
 ```
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugLinkSheet YES`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
 
 ## Architecture
 
@@ -67,8 +67,9 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 - **Count-in** plays only when starting from stop/pause, never on a jump while playing.
 - **Output routing** can change only while stopped.
 - **Stems:**
-  - Mute/unmute is allowed under lock: it's a live control, Mac keys `Q`–`I`.
-  - Attaching or removing stems needs edit mode and playback stopped.
+  - Mute/unmute and per-stem level (`setStemGain`, −24…+6 dB) are allowed under lock: live controls, Mac mute keys `Q`–`I`.
+  - Attaching or deleting stems, and the STEMS / FULL MIX switch (`setPlaysFullMix`), need edit mode and playback stopped.
+  - FULL MIX must never delete stems (users A/B with it); only `deleteStems()` does, behind a confirmation.
   - A missing stem file falls back to the full mix.
   - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
 - **Import from link** (`importFromLink`) is append-only like file import: allowed under lock and while playing; the new song is loaded only when nothing plays.
@@ -89,7 +90,8 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - All stems are scheduled from the same song time and started on one host timestamp (`play(at:)`).
   - The longest file is the reference for `currentTime` and `onFinished`.
   - Mute sets node volume to 0 with a ~30 ms fade, so the node keeps playing and stays in sync.
-  - `trackMutes` is in the order passed to `load(urls:)`.
+  - Level: player → bypassed 1-band `AVAudioUnitEQ` (`globalGain`) → main mixer, because node volume can't go above 1.
+  - `trackMutes` / `trackGains` are in the order passed to `load(urls:)`.
 - **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
 
 ### AI stem separation (`StemSeparator.swift`, `DemucsSpectrogram.swift`)

@@ -11,6 +11,8 @@ import NeonCueKit
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugSplitStems YES
 ///   NeonCue.app/Contents/MacOS/NeonCue -debugFetchLink <url>   (download only, prints, then quits)
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugLinkSheet YES
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugStemLevels YES -debugStemGain 3
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugFullMix YES
 /// Never compiled into release builds.
 @MainActor
 enum DebugLaunchHooks {
@@ -55,6 +57,11 @@ enum DebugLaunchHooks {
         // -debugToggleStem 2 → toggles the 2nd stem's mute (W).
         let stem = defaults.integer(forKey: "debugToggleStem")
         if stem > 0 { show.toggleStem(at: stem - 1) }
+        // -debugStemLevels YES opens the level row; -debugStemGain 3 → first stem +3 dB.
+        if defaults.object(forKey: "debugStemLevels") != nil { ui.showsStemLevels = defaults.bool(forKey: "debugStemLevels") }
+        if defaults.object(forKey: "debugStemGain") != nil { show.setStemGain(at: 0, to: defaults.double(forKey: "debugStemGain")) }
+        // -debugFullMix YES (with -debugEditMode) → STEMS | FULL MIX switched to FULL MIX.
+        if defaults.object(forKey: "debugFullMix") != nil { show.setPlaysFullMix(defaults.bool(forKey: "debugFullMix")) }
         // -debugZoom 8 -debugZoomAt 52 → 8× around 0:52.
         let zoom = defaults.double(forKey: "debugZoom")
         if zoom > 1 { ui.timeline.zoom(by: zoom, anchor: defaults.double(forKey: "debugZoomAt")) }

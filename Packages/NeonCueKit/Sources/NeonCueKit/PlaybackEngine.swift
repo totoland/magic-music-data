@@ -29,6 +29,8 @@ public protocol PlaybackEngine: AnyObject {
     /// Per-track mute, same order as `load(urls:)`. Live control: changes apply while playing,
     /// with a short fade so a mute never clicks.
     var trackMutes: [Bool] { get set }
+    /// Per-track level in dB (cut or boost), same order as `load(urls:)`. Live control.
+    var trackGains: [Double] { get set }
     /// Starts playback; with `countIn` the click plan's count-in plays first.
     func play(countIn: Bool) throws
     func pause()
@@ -69,6 +71,8 @@ public final class AudioEnginePlayer: PlaybackEngine {
     private let engine = AVAudioEngine()
     private let clickEngine = AVAudioEngine()
     private var nodes: [AVAudioPlayerNode] = []
+    /// One gain stage per player (same order), between the player and the main mixer.
+    private var gainStages: [AVAudioUnitEQ] = []
     private let clickNode = AVAudioPlayerNode()
     private let clickFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
     private lazy var accentClick = ClickSound.buffer(format: clickFormat, frequency: 1_760, gain: 0.9)
@@ -111,6 +115,16 @@ public final class AudioEnginePlayer: PlaybackEngine {
 
     public var trackMutes: [Bool] = [] {
         didSet { applyMutes(fade: isPlaying) }
+    }
+
+    /// Applied on a gain stage after each player (node volume tops out at 1, so it can't boost;
+    /// volume stays the mute fader).
+    public var trackGains: [Double] = [] {
+        didSet {
+            for (index, stage) in gainStages.enumerated() {
+                stage.globalGain = Float(trackGains.indices.contains(index) ? trackGains[index] : 0)
+            }
+        }
     }
 
     public init() {
@@ -173,12 +187,16 @@ public final class AudioEnginePlayer: PlaybackEngine {
         } ?? 0
         for newFile in newFiles {
             let player = AVAudioPlayerNode()
+            let stage = Self.makeGainStage()
             engine.attach(player)
-            engine.connect(player, to: engine.mainMixerNode, format: newFile.processingFormat)
+            engine.attach(stage)
+            connect(player, through: stage, format: newFile.processingFormat)
             nodes.append(player)
+            gainStages.append(stage)
         }
         segmentStart = 0
         trackMutes = Array(repeating: false, count: newFiles.count)
+        trackGains = Array(repeating: 0, count: newFiles.count)
         engine.prepare()
     }
 
@@ -194,7 +212,22 @@ public final class AudioEnginePlayer: PlaybackEngine {
         for task in rampTasks.values { task.cancel() }
         rampTasks = [:]
         for player in nodes { engine.detach(player) }
+        for stage in gainStages { engine.detach(stage) }
         nodes = []
+        gainStages = []
+    }
+
+    /// A bypassed single-band EQ used only for its global gain (−96…+24 dB, no latency).
+    private static func makeGainStage() -> AVAudioUnitEQ {
+        let stage = AVAudioUnitEQ(numberOfBands: 1)
+        stage.bands[0].bypass = true
+        stage.globalGain = 0
+        return stage
+    }
+
+    private func connect(_ player: AVAudioPlayerNode, through stage: AVAudioUnitEQ, format: AVAudioFormat) {
+        engine.connect(player, to: stage, format: format)
+        engine.connect(stage, to: engine.mainMixerNode, format: format)
     }
 
     public func play(countIn: Bool) throws {
@@ -436,9 +469,10 @@ public final class AudioEnginePlayer: PlaybackEngine {
         // change notification, so ignore echoes for a moment.
         let wasPlaying = isPlaying
         guard Date().timeIntervalSince(lastOutputApply) > 1 || wasPlaying else { return }
-        for (player, trackFile) in zip(nodes, files) {
+        for ((player, stage), trackFile) in zip(zip(nodes, gainStages), files) {
             engine.disconnectNodeOutput(player)
-            engine.connect(player, to: engine.mainMixerNode, format: trackFile.processingFormat)
+            engine.disconnectNodeOutput(stage)
+            connect(player, through: stage, format: trackFile.processingFormat)
         }
         applyOutputConfig()
     }

@@ -72,6 +72,10 @@ final class UIState {
     var isLinkSheetPresented = false
     var isSetlistPresented = false
     var isOutputSheetPresented = false
+    /// Level row under each stem pad (view state; the levels themselves are saved per song).
+    var showsStemLevels = UserDefaults.standard.bool(forKey: "showsStemLevels") {
+        didSet { UserDefaults.standard.set(showsStemLevels, forKey: "showsStemLevels") }
+    }
     var editingSongID: UUID?
     var renamingCue: Cue?
     var renameText = ""

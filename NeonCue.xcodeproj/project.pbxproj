@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		1D2E2ECDD94762D828CA3677 /* TimelineAndCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */; };
 		226C8EC47481D012319F150C /* SetlistViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950AD917322AC9DA67D2CA97 /* SetlistViews.swift */; };
+		2BACDCC23AF8854454986FD6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */; };
 		3123067AD5F67F9542C5F22A /* NeonCueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249AF2A2C886B0131193A405 /* NeonCueApp.swift */; };
 		3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */; };
 		5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089E59A86F2BBB66EE1CFC1E /* RootView.swift */; };
@@ -33,6 +34,7 @@
 		BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckView.swift; sourceTree = "<group>"; };
 		D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineAndCues.swift; sourceTree = "<group>"; };
 		D59874B9053BD1828A79D6E4 /* OutputSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettings.swift; sourceTree = "<group>"; };
+		D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -58,6 +60,7 @@
 		1B93EFDD880DE9F2FCF99D71 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */,
 				60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */,
 				249AF2A2C886B0131193A405 /* NeonCueApp.swift */,
 				66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */,
@@ -107,6 +110,7 @@
 				2B3343A8F82C266B19FE07C0 /* Sources */,
 				654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */,
 				FCD2D9760C4C49469A1F2C72 /* Bundle yt-dlp (optional, Mac) */,
+				FC7AB9707A9E459B69885866 /* Resources */,
 				6D8BBA1EEDEA31784E290341 /* Frameworks */,
 			);
 			buildRules = (
@@ -156,6 +160,17 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		FC7AB9707A9E459B69885866 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2BACDCC23AF8854454986FD6 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
 		654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */ = {
@@ -222,7 +237,7 @@
 		68C81980B7CC49C767963A52 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
@@ -321,7 +336,7 @@
 		7CD0FB212845953EDA132D5D /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = "";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";

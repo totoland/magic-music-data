@@ -19,6 +19,12 @@ xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=mac
 xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=iOS Simulator,id=<udid>' build   # iPad sim: use the UDID, names can fail to resolve
 ```
 
+App icon (Mac + iPad sizes in `App/Assets.xcassets/AppIcon.appiconset`, from `design/app-icon-source.png`; uses the mark only, not the wordmark):
+
+```bash
+swiftc -O scripts/make-app-icon.swift -o build/make-app-icon && build/make-app-icon design/app-icon-source.png App/Assets.xcassets/AppIcon.appiconset
+```
+
 Demo library (4 synthesized songs with cues/BPM). The Mac app is sandboxed, so seed into its container while the app is quit:
 
 ```bash

@@ -1,4 +1,6 @@
-# NEON//CUE
+# MIXZA
+
+_Code name NEON//CUE: the Xcode target, scheme, package and bundle ID keep `NeonCue`._
 
 Live backing-track player for **Mac + iPad**: one audio file per song (optionally split into
 stems you can mute live), waveform timeline with zoom, hot cues on keys 1–9 / big iPad pads,

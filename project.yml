@@ -78,13 +78,13 @@ targets:
           mkdir -p "$DERIVED_FILE_DIR" && touch "$STAMP"
     settings:
       base:
-        PRODUCT_NAME: NeonCue
+        PRODUCT_NAME: MIXZA                  # MIXZA.app and the Mac menu bar name; target/scheme stay NeonCue
         PRODUCT_BUNDLE_IDENTIFIER: com.magicmusic.neoncue
         TARGETED_DEVICE_FAMILY: "2"          # iPad only on iOS (Mac runs natively)
         SUPPORTS_MACCATALYST: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: App/Info.plist       # adds UIBackgroundModes=audio
-        INFOPLIST_KEY_CFBundleDisplayName: "TOTOLAND MIXZA"
+        INFOPLIST_KEY_CFBundleDisplayName: MIXZA
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.music
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES

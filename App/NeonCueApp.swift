@@ -33,7 +33,7 @@ struct NeonCueApp: App {
     var body: some Scene {
         #if os(macOS)
         // Single window: one audio engine, one show.
-        Window("TOTOLAND//MIXZA", id: "main") {
+        Window("MIXZA", id: "main") {
             content
         }
         .windowStyle(.hiddenTitleBar)

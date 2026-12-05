@@ -63,5 +63,5 @@ The user asked to import audio from YouTube. Three options were offered:
 1. ✅ Link import (direct, Dropbox, Drive) on Mac + iPad; YouTube on Mac with bundled yt-dlp.
 2. Update yt-dlp from inside the app instead of rebuilding. This needs a design spike: a downloaded helper outside the signed bundle can't inherit the sandbox, so it would need an XPC helper or a notarized updater.
 3. Batch import: a list of links or a shared folder, imported as one setlist.
-4. Share Extension on iPad/Mac, so "Share → TOTOLAND MIXZA" from Safari or Drive sends the link directly.
+4. Share Extension on iPad/Mac, so "Share → MIXZA" from Safari or Drive sends the link directly.
 5. Pair with AI SPLIT: "import + split" as one action for rehearsal tracks.

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`; link/YouTube import: `docs/adr/0003-link-import.md`.
+**MIXZA** (app name on the Home Screen, Dock, Finder and menu bar; the in-app logo reads TOTOLAND//MIXZA; code name NEON//CUE, so targets, schemes, the package and the bundle ID keep `NeonCue`): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`; link/YouTube import: `docs/adr/0003-link-import.md`.
 
 **Requirement history:** HANDOFF.md says "no multi-track"; the user reversed that on 2026-12-02 (ADR 0002). Stems are optional per song. The full-mix file is still required: it drives the waveform and Auto BPM, and it is the fallback when stems are missing.
 

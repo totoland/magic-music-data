@@ -8,7 +8,7 @@
 	</array>
 	<key>UIRequiresFullScreen</key>
 	<false/>
-	<!-- "Open in TOTOLAND MIXZA" for audio from Files, Mail, AirDrop (iPad) and Open With (Mac).
+	<!-- "Open in MIXZA" for audio from Files, Mail, AirDrop (iPad) and Open With (Mac).
 	     Opened in place only to read: importFiles copies them into the library. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

@@ -9,7 +9,7 @@ import NeonCueKit
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugZoom 8 -debugZoomAt 52
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugToggleStem 2
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugSplitStems YES
-///   NeonCue.app/Contents/MacOS/NeonCue -debugFetchLink <url>   (download only, prints, then quits)
+///   MIXZA.app/Contents/MacOS/MIXZA -debugFetchLink <url>   (download only, prints, then quits)
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugLinkSheet YES
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugStemLevels YES -debugStemGain 3
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugFullMix YES

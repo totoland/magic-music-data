@@ -73,7 +73,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 - **Count-in** plays only when starting from stop/pause, never on a jump while playing.
 - **Output routing** can change only while stopped.
 - **Stems:**
-  - Mute/unmute and per-stem level (`setStemGain`, −24…+6 dB) are allowed under lock: live controls, Mac mute keys `Q`–`I`.
+  - Mute/unmute and per-stem level (`setStemGain`, −24…+6 dB) are allowed under lock: live controls, Mac mute keys `Q`–`I`, level keys `⇧`/`⌥` + `Q`–`I` = ±1 dB (`nudgeStemGain`).
   - Attaching or deleting stems, and the STEMS / FULL MIX switch (`setPlaysFullMix`), need edit mode and playback stopped.
   - FULL MIX must never delete stems (users A/B with it); only `deleteStems()` does, behind a confirmation.
   - A missing stem file falls back to the full mix.

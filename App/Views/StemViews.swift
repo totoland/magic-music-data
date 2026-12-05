@@ -5,7 +5,8 @@ import UniformTypeIdentifiers
 // MARK: - Stem mixer (live)
 
 /// One toggle per stem: mute/unmute while playing (allowed under Stage Lock).
-/// Mac keys Q W E R T Y U I sit under the cue keys 1–9; iPad pads fire on touch-down when locked.
+/// Mac keys Q W E R T Y U I sit under the cue keys 1–9 (⇧ / ⌥ + key = ±1 dB); iPad pads fire on
+/// touch-down when locked.
 /// LEVELS opens a level row under each pad (cut to −24 dB, boost to +6 dB), also live.
 struct StemStrip: View {
     let song: Song
@@ -59,7 +60,7 @@ struct StemStrip: View {
                 if metrics.width >= 760 {
                     Text(metrics.isPad
                          ? "TAP TO MUTE / UNMUTE"
-                         : "KEYS \(StemRules.keyLabel(at: 0))–\(StemRules.keyLabel(at: stems.count - 1)) / MUTE")
+                         : "KEYS \(StemRules.keyLabel(at: 0))–\(StemRules.keyLabel(at: stems.count - 1)) / MUTE · ⇧ ⌥ = ±1 dB")
                         .font(.system(size: 11))
                         .foregroundStyle(Color(hex: 0x89899E))
                 }
@@ -94,11 +95,22 @@ struct StemPad: View {
         Button { show.toggleStem(at: index) } label: { label }
             .buttonStyle(InstantButtonStyle(instant: show.isLocked))
             .modifier(StemShortcut(index: index))
+            #if os(macOS)
+            .background { StemLevelKeys(index: index) }
+            #endif
             .accessibilityLabel("\(stem.name) stem")
             .accessibilityValue((isOn ? "On" : "Muted") + (stem.gain == 0 ? "" : ", \(StemRules.gainLabel(stem.gain))"))
-            .accessibilityHint("Toggles mute. Shortcut \(key)")
-            .help("\(isOn ? "Mute" : "Unmute") \(stem.name) (\(key))")
+            .accessibilityHint(hint)
+            .help(help)
     }
+
+    #if os(macOS)
+    private var hint: String { "Toggles mute. Shortcut \(key). Shift-\(key) raises 1 dB, Option-\(key) lowers 1 dB" }
+    private var help: String { "\(isOn ? "Mute" : "Unmute") \(stem.name) (\(key)) · ⇧\(key) +1 dB · ⌥\(key) −1 dB" }
+    #else
+    private var hint: String { "Toggles mute" }
+    private var help: String { "\(isOn ? "Mute" : "Unmute") \(stem.name)" }
+    #endif
 
     private var label: some View {
         HStack(spacing: 8) {
@@ -219,6 +231,32 @@ struct StripToggleStyle: ButtonStyle {
             .contentShape(Rectangle())
     }
 }
+
+#if os(macOS)
+/// ⇧ + stem key = +1 dB, ⌥ + stem key = −1 dB. Invisible buttons, so the keys work with LEVELS
+/// hidden, under Stage Lock and while playing (same rules as the − / + buttons).
+private struct StemLevelKeys: View {
+    let index: Int
+    @Environment(ShowController.self) private var show
+
+    var body: some View {
+        if StemRules.keys.indices.contains(index) {
+            let key = KeyEquivalent(StemRules.keys[index])
+            ZStack {
+                Button("") { show.nudgeStemGain(at: index, by: 1) }
+                    .keyboardShortcut(key, modifiers: .shift)
+                Button("") { show.nudgeStemGain(at: index, by: -1) }
+                    .keyboardShortcut(key, modifiers: .option)
+            }
+            .buttonStyle(.plain)
+            .frame(width: 0, height: 0)
+            .opacity(0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+#endif
 
 /// Q–I with no modifier, like the cue keys 1–9.
 private struct StemShortcut: ViewModifier {

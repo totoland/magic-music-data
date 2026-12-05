@@ -51,7 +51,7 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Jump to cue + play | `1`–`9` | tap pad (fires on touch-down) |
 | Play / pause | `Space` | PLAY |
 | Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
-| Stem level (−24 … +6 dB) | LEVELS → slider or − / + (1 dB), double-click the dB value = 0 dB | LEVELS → slider or − / + |
+| Stem level (−24 … +6 dB) | `⇧Q`…`⇧I` +1 dB, `⌥Q`…`⌥I` −1 dB (LEVELS can stay hidden); or LEVELS → slider or − / +, double-click the dB value = 0 dB | LEVELS → slider or − / + |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
@@ -105,7 +105,8 @@ Without it the app still builds; AI SPLIT is disabled.
    then back, no new split). **⋯ → Delete Stems…** removes them for good. Both need playback stopped.
 
 **Levels:** **LEVELS** (stem strip header) opens a row under each stem: slider for quick moves,
-− / + for exact 1 dB steps, double-tap the value for 0 dB, **0 dB ALL** resets. Works live and under
+− / + for exact 1 dB steps, double-tap the value for 0 dB, **0 dB ALL** resets. On Mac, ⇧ + the stem's
+mute key raises it 1 dB and ⌥ + the key lowers it, without opening LEVELS. Works live and under
 Stage Lock; saved per song. Boost tops out at +6 dB: past that the summed mix clips, so turn the
 other stems down instead. A boosted stem shows its level on the pad in the accent color.
 

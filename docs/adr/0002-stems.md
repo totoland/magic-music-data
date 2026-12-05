@@ -22,7 +22,7 @@ to be a playback feature, not only a prep step.
 | Full mix (changed 2026-12-05) | STEMS / FULL MIX is a switch (`Song.playsFullMix`, optional) that keeps the stem files, mutes and levels. It used to delete the stems, so A/B against the original meant splitting again (user report). Deleting is now a separate, confirmed action. |
 | Live rules | Stem mute and level are performance controls: allowed under Stage Lock (like metronome). Attaching/replacing/deleting stems and the STEMS / FULL MIX switch are setup: edit mode **and** stopped. |
 | Validation | All-or-nothing attach, max 8 stems, each within ±2 s of the song length; otherwise nothing changes. |
-| Controls | Mac keys `Q W E R T Y U I` (row under cue keys 1–9); iPad stem pads fire on touch-down when locked. |
+| Controls | Mac keys `Q W E R T Y U I` (row under cue keys 1–9) mute; `⇧` + key raises that stem 1 dB, `⌥` + key lowers it 1 dB (added 2026-12-05); iPad stem pads fire on touch-down when locked. |
 | Separation | **In the app (AI SPLIT, edit mode, stopped)** on Mac and iPad: Demucs `htdemucs_6s` (MIT) converted to Core ML, see "In-app separation" below. Alternatives that attach the same way: `scripts/split-stems.sh` (Demucs CLI), Logic's Stem Splitter, a producer's multitrack export. |
 | Exact sum | Measured on a real 89 s song: raw Demucs stems sum to the mix with a −16.6 dB residual (no gain/offset error — model error). The script folds mix − Σ stems into OTHER (float WAV) → −72 dB, so "all stems on" sounds like the original. Trade-off: leftovers the model missed are muted with OTHER, not with their own part. |
 

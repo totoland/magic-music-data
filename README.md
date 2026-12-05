@@ -4,7 +4,7 @@ Live backing-track player for **Mac + iPad**: one audio file per song (optionall
 stems you can mute live), waveform timeline with zoom, hot cues on keys 1–9 / big iPad pads,
 auto BPM + bar grid, metronome and count-in.
 
-Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: [docs/adr/0002-stems.md](docs/adr/0002-stems.md) · UI reference: [design/](design/)
+Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: [docs/adr/0002-stems.md](docs/adr/0002-stems.md) · Link import: [docs/adr/0003-link-import.md](docs/adr/0003-link-import.md) · UI reference: [design/](design/)
 
 ## Screenshots (iPad, demo library)
 
@@ -21,6 +21,7 @@ Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: 
 | `project.yml` | XcodeGen spec → `NeonCue.xcodeproj` (generated, don't hand-edit) |
 | `scripts/seed-demo-library.swift` | Synthesises 4 demo tracks + `library.json` (song 1 also ships as drums/bass/keys stems) |
 | `scripts/split-stems.sh` | AI stem separation with the Demucs CLI, locally on the Mac |
+| `scripts/fetch-yt-dlp.sh` | Downloads + checksum-verifies the yt-dlp folder build into `Vendor/yt-dlp/` (gitignored) for YouTube import on Mac |
 | `tools/coreml/convert_htdemucs.py` | Converts Demucs to the Core ML model behind in-app AI SPLIT (`Models/`, gitignored) |
 
 ## Build & test
@@ -53,7 +54,8 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
-| Import audio | `⌘O` or drop files | IMPORT |
+| Import audio | `⌘O` or drop files | IMPORT → Audio Files… |
+| Import from link | `⇧⌘O` or the link button by IMPORT AUDIO | IMPORT → From Link… |
 | Auto BPM + bars | `⌘B` (edit mode) | AUTO BPM (edit mode) |
 | Add cue (snaps to bar; when zoomed only if the playhead is within ~12 pt of a bar line) | `⌘K` (edit mode) | ADD CUE (edit mode) |
 | Zoom waveform in / out / fit | `⌘=` / `⌘−` / `⌘0`, trackpad pinch, `⌘`/`⌥`+scroll | − / + / FIT, pinch |
@@ -101,6 +103,33 @@ Without it the app still builds; AI SPLIT is disabled.
 3. **FULL MIX** removes the stems again. Both need playback stopped.
 
 Listen to AI-separated stems through a real PA before a show — artifacts are more audible there.
+
+## Import from a link
+
+Paste a link into **Import from Link** (`⇧⌘O` on Mac, IMPORT → From Link… on iPad). The audio
+is downloaded, copied into the library like a normal import (then waveform + Auto BPM), so the
+show stays offline. Allowed under Stage Lock; it never cuts the song that's playing.
+
+| Source | Mac | iPad |
+|---|---|---|
+| Direct link to an audio file (`.wav`, `.mp3`, `.m4a`…) | ✓ | ✓ |
+| Dropbox share link | ✓ | ✓ |
+| Google Drive (shared as "Anyone with the link") | ✓ | ✓ |
+| YouTube video (one video, not a playlist) | ✓ when the build bundles yt-dlp | — |
+
+Both apps also accept audio from **Open in… / Share** (Files, Mail, AirDrop, Finder's Open With).
+
+YouTube import needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) inside the Mac app. It isn't in git:
+
+```bash
+scripts/fetch-yt-dlp.sh          # latest release → Vendor/yt-dlp (SHA-256 checked); or pass a version
+xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=macOS' build
+```
+
+Re-run it when YouTube downloads start failing (yt-dlp tracks YouTube changes). **Only import audio
+you own or are licensed to use** — YouTube's terms don't allow downloading other people's videos,
+and App Store builds must be made without `Vendor/yt-dlp` (guideline 5.2.3). Prefer the original
+WAV via Dropbox/Drive for the show; YouTube audio is lossy AAC.
 
 ## Click routing (keep the metronome off the PA)
 

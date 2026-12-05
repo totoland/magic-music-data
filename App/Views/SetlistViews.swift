@@ -37,17 +37,28 @@ struct SetlistSidebar: View {
             .scrollContentBackground(.hidden)
             .environment(\.defaultMinListRowHeight, 1)
 
-            Button {
-                ui.isImporterPresented = true
-            } label: {
-                Label("IMPORT AUDIO", systemImage: "plus")
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(1)
-                    .frame(maxWidth: .infinity, minHeight: 34)
-                    .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.padBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                    .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Button {
+                    ui.isImporterPresented = true
+                } label: {
+                    Label("IMPORT AUDIO", systemImage: "plus")
+                        .font(.system(size: 11, weight: .semibold))
+                        .tracking(1)
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.padBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                Button { ui.isLinkSheetPresented = true } label: {
+                    Image(systemName: "link")
+                        .font(.system(size: 11, weight: .semibold))
+                        .frame(width: 34, height: 34)
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.padBorder, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Import from Link… (⇧⌘O): YouTube, Dropbox, Google Drive or a direct audio link")
             }
-            .buttonStyle(.plain)
             .foregroundStyle(Neon.muted)
             .padding(.top, 10)
             .help("Import audio files (⌘O) — or drop them on the window")

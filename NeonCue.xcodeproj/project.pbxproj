@@ -13,6 +13,7 @@
 		3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */; };
 		5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089E59A86F2BBB66EE1CFC1E /* RootView.swift */; };
 		6F52D63344005B2470AD81FD /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */; };
+		80A4203FF6A94C94EB34A49A /* LinkImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57101FD7F8B5A8B919C45E54 /* LinkImportSheet.swift */; };
 		A83674624C7494A39B53A37A /* StemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */; };
 		B6150194AF137357B52A9DBE /* DeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */; };
 		F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59874B9053BD1828A79D6E4 /* OutputSettings.swift */; };
@@ -24,6 +25,7 @@
 		154CC3DE613F5979F266A388 /* NeonCue.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = NeonCue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		249AF2A2C886B0131193A405 /* NeonCueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonCueApp.swift; sourceTree = "<group>"; };
 		4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StemViews.swift; sourceTree = "<group>"; };
+		57101FD7F8B5A8B919C45E54 /* LinkImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkImportSheet.swift; sourceTree = "<group>"; };
 		60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunchHooks.swift; sourceTree = "<group>"; };
 		66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		899447247AFDA200D3F21036 /* NeonCueKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeonCueKit; path = Packages/NeonCueKit; sourceTree = SOURCE_ROOT; };
@@ -68,6 +70,7 @@
 			isa = PBXGroup;
 			children = (
 				BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */,
+				57101FD7F8B5A8B919C45E54 /* LinkImportSheet.swift */,
 				D59874B9053BD1828A79D6E4 /* OutputSettings.swift */,
 				089E59A86F2BBB66EE1CFC1E /* RootView.swift */,
 				950AD917322AC9DA67D2CA97 /* SetlistViews.swift */,
@@ -103,6 +106,7 @@
 			buildPhases = (
 				2B3343A8F82C266B19FE07C0 /* Sources */,
 				654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */,
+				FCD2D9760C4C49469A1F2C72 /* Bundle yt-dlp (optional, Mac) */,
 				6D8BBA1EEDEA31784E290341 /* Frameworks */,
 			);
 			buildRules = (
@@ -173,6 +177,25 @@
 			shellPath = /bin/sh;
 			shellScript = "MODEL=\"$SRCROOT/Models/HTDemucs6s.mlpackage\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ ! -d \"$MODEL\" ]; then\n  echo \"note: Models/HTDemucs6s.mlpackage not found; building without AI stem split\"\n  rm -rf \"$DEST/HTDemucs6s.mlmodelc\"\n  exit 0\nfi\nif [ -d \"$DEST/HTDemucs6s.mlmodelc\" ] && [ \"$DEST/HTDemucs6s.mlmodelc\" -nt \"$MODEL/Manifest.json\" ]; then\n  exit 0\nfi\nmkdir -p \"$DEST\"\nxcrun coremlcompiler compile \"$MODEL\" \"$DEST\"\ntouch \"$DEST/HTDemucs6s.mlmodelc\"\n";
 		};
+		FCD2D9760C4C49469A1F2C72 /* Bundle yt-dlp (optional, Mac) */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Bundle yt-dlp (optional, Mac)";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "SRC=\"$SRCROOT/Vendor/yt-dlp\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/yt-dlp\"\nSTAMP=\"$DERIVED_FILE_DIR/yt-dlp.signed\"\nif [ \"$PLATFORM_NAME\" != \"macosx\" ] || [ ! -x \"$SRC/yt-dlp_macos\" ]; then\n  [ \"$PLATFORM_NAME\" = \"macosx\" ] && echo \"note: Vendor/yt-dlp not found; building without YouTube import\"\n  rm -rf \"$DEST\" \"$STAMP\"\n  exit 0\nfi\nif [ -x \"$DEST/yt-dlp_macos\" ] && [ \"$STAMP\" -nt \"$SRC/yt-dlp_macos\" ]; then\n  exit 0\nfi\nrm -rf \"$DEST\"\nmkdir -p \"$(dirname \"$DEST\")\"\nditto \"$SRC\" \"$DEST\"\nIDENTITY=\"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\nfind \"$DEST/_internal\" -type f | while read -r f; do\n  if file -b \"$f\" | grep -q \"Mach-O\"; then\n    codesign --force --options runtime --timestamp=none --sign \"$IDENTITY\" \"$f\" || exit 1\n  fi\ndone\ncodesign --force --options runtime --timestamp=none \\\n  --entitlements \"$SRCROOT/App/yt-dlp.entitlements\" --sign \"$IDENTITY\" \"$DEST/yt-dlp_macos\"\nmkdir -p \"$DERIVED_FILE_DIR\" && touch \"$STAMP\"\n";
+		};
 /* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -182,6 +205,7 @@
 			files = (
 				3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */,
 				B6150194AF137357B52A9DBE /* DeckView.swift in Sources */,
+				80A4203FF6A94C94EB34A49A /* LinkImportSheet.swift in Sources */,
 				3123067AD5F67F9542C5F22A /* NeonCueApp.swift in Sources */,
 				F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */,
 				5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */,

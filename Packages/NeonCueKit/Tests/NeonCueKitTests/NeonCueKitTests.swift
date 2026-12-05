@@ -1136,3 +1136,191 @@ struct FakeSeparator: StemSeparating {
         #expect(engine.isPlaying)
     }
 }
+
+// MARK: - Import from link
+
+@Suite struct AudioLinkTests {
+    @Test func youtubeVariantsBecomeOneVideo() throws {
+        for text in ["https://www.youtube.com/watch?v=aqz-KE-bpKQ&list=PL123&t=42s",
+                     "youtube.com/watch?v=aqz-KE-bpKQ",
+                     "  https://youtu.be/aqz-KE-bpKQ?si=abc \n",
+                     "https://m.youtube.com/watch?v=aqz-KE-bpKQ",
+                     "https://music.youtube.com/watch?v=aqz-KE-bpKQ",
+                     "https://www.youtube.com/shorts/aqz-KE-bpKQ",
+                     "https://www.youtube.com/live/aqz-KE-bpKQ?feature=share"] {
+            #expect(try AudioLink.parse(text) == .youtube(videoID: "aqz-KE-bpKQ"), "\(text)")
+        }
+        #expect(AudioLink.youtube(videoID: "aqz-KE-bpKQ").downloadURL.absoluteString
+                == "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+        #expect(throws: AudioLink.ParseError.youtubeNeedsVideo) { try AudioLink.parse("https://www.youtube.com/playlist?list=PL123") }
+        #expect(throws: AudioLink.ParseError.youtubeNeedsVideo) { try AudioLink.parse("https://www.youtube.com/@somechannel") }
+    }
+
+    @Test func shareLinksBecomeDirectDownloads() throws {
+        let dropbox = try AudioLink.parse("https://www.dropbox.com/scl/fi/abc/Song.wav?rlkey=xyz&dl=0")
+        #expect(dropbox == .file(URL(string: "https://www.dropbox.com/scl/fi/abc/Song.wav?rlkey=xyz&dl=1")!, source: .dropbox))
+
+        let expected = URL(string: "https://drive.usercontent.google.com/download?id=1AbC_d-E&export=download&confirm=t")!
+        #expect(try AudioLink.parse("https://drive.google.com/file/d/1AbC_d-E/view?usp=sharing") == .file(expected, source: .googleDrive))
+        #expect(try AudioLink.parse("https://drive.google.com/open?id=1AbC_d-E") == .file(expected, source: .googleDrive))
+
+        let plain = try AudioLink.parse("https://band.example.com/tracks/night%20runner.mp3")
+        #expect(plain.sourceLabel == "LINK")
+        #expect(plain.downloadURL.lastPathComponent == "night runner.mp3")
+    }
+
+    @Test func rejectsNonLinks() {
+        #expect(throws: AudioLink.ParseError.notALink) { try AudioLink.parse("night runner") }
+        #expect(throws: AudioLink.ParseError.notALink) { try AudioLink.parse("ftp://example.com/a.wav") }
+        #expect(throws: AudioLink.ParseError.notALink) { try AudioLink.parse("") }
+    }
+
+    @Test func downloadedFileNamesAreSafeAndPlayable() {
+        let url = URL(string: "https://example.com/download")!
+        #expect(AudioLinkDownloader.fileName(suggested: "Night Runner.wav", url: url, mime: "audio/wav") == "Night Runner.wav")
+        #expect(AudioLinkDownloader.fileName(suggested: nil, url: url, mime: "audio/mpeg") == "Imported audio.mp3")
+        #expect(AudioLinkDownloader.fileName(suggested: "a/b:c", url: url, mime: nil) == "a-b-c.m4a")
+    }
+
+    #if os(macOS)
+    @Test func ytdlpOutputParsing() {
+        #expect(YTDLPAudioFetcher.progress(fromLine: "NEONCUE-PROGRESS 250/1000") == .some(0.25))
+        #expect(YTDLPAudioFetcher.progress(fromLine: "NEONCUE-PROGRESS 250/NA") == .some(nil))
+        #expect(YTDLPAudioFetcher.progress(fromLine: "/tmp/x/Song.m4a") == nil)
+        #expect(YTDLPAudioFetcher.errorMessage(fromStderr: "WARNING: x\nERROR: [youtube] aqz-KE-bpKQ: Video unavailable\n")
+                == "Video unavailable")
+        #expect(YTDLPAudioFetcher.errorMessage(fromStderr: "ERROR: Requested format is not available. Use --list-formats")
+                == "no m4a audio stream for this video")
+        let args = YTDLPAudioFetcher.arguments(videoID: "aqz-KE-bpKQ", directory: URL(filePath: "/tmp/dl"))
+        #expect(args.contains("--no-playlist"))
+        #expect(args.last == "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+    }
+    #endif
+}
+
+/// Serves canned responses to URLSession (registered per session configuration).
+final class StubURLProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated(unsafe) static var responses: [String: (status: Int, mime: String, body: Data)] = [:]
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let stub = Self.responses[request.url!.absoluteString] ?? (404, "text/plain", Data())
+        let response = HTTPURLResponse(url: request.url!, statusCode: stub.status, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": stub.mime, "Content-Length": "\(stub.body.count)"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: stub.body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+@Suite(.serialized) struct AudioLinkDownloaderTests {
+    func session() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        return URLSession(configuration: config)
+    }
+
+    @Test func downloadsAudioAndRejectsPagesAndErrors() async throws {
+        let wav = tempRoot().appendingPathExtension("wav")
+        try makeWAV(seconds: 0.5, at: wav)
+        StubURLProtocol.responses = [
+            "https://example.com/tracks/Night%20Runner.wav": (200, "audio/wav", try Data(contentsOf: wav)),
+            "https://example.com/page": (200, "text/html; charset=utf-8", Data("<html></html>".utf8)),
+            "https://example.com/gone.wav": (404, "text/plain", Data()),
+        ]
+        let downloader = AudioLinkDownloader(session: session())
+        let dir = tempRoot()
+        let progress = ProgressLog()
+        let file = try await downloader.download(try AudioLink.parse("https://example.com/tracks/Night%20Runner.wav"), into: dir) {
+            if let p = $0 { progress.append(p) }
+        }
+        #expect(file.lastPathComponent == "Night Runner.wav")
+        #expect(progress.values.last == 1)
+
+        await #expect(throws: LinkImportError.webPage) {
+            try await downloader.download(try AudioLink.parse("https://example.com/page"), into: dir) { _ in }
+        }
+        await #expect(throws: LinkImportError.httpStatus(404)) {
+            try await downloader.download(try AudioLink.parse("https://example.com/gone.wav"), into: dir) { _ in }
+        }
+        await #expect(throws: LinkImportError.youtubeUnavailable) {
+            try await downloader.download(.youtube(videoID: "aqz-KE-bpKQ"), into: dir) { _ in }
+        }
+    }
+}
+
+/// Writes a 1 s WAV named after the link, or waits until cancelled.
+struct FakeLinkDownloader: AudioLinkDownloading {
+    var supportsYouTube = true
+    var blocks = false
+    func download(_ link: AudioLink, into directory: URL,
+                  progress: @escaping @Sendable (Double?) -> Void) async throws -> URL {
+        progress(0.5)
+        while blocks {
+            try Task.checkCancellation()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appending(path: link.isYouTube ? "Glass Hearts (Live).wav" : "Night Runner.wav")
+        try makeWAV(seconds: 1, at: url)
+        return url
+    }
+}
+
+@MainActor
+@Suite struct LinkImportControllerTests {
+    func setup(_ downloader: FakeLinkDownloader) throws -> (ShowController, FakeEngine) {
+        let store = LibraryStore(root: tempRoot())
+        try store.save(LibraryDocument(songs: [song("Opener")]))
+        let engine = FakeEngine()
+        let show = ShowController(engine: engine, store: store)
+        show.linkDownloader = downloader
+        return (show, engine)
+    }
+
+    @Test func importsUnderStageLockAndSelectsTheSong() async throws {
+        let (show, _) = try setup(FakeLinkDownloader())
+        #expect(show.isLocked)
+        let ok = await show.importFromLink("https://youtu.be/aqz-KE-bpKQ")
+        #expect(ok)
+        #expect(show.library.songs.map(\.title) == ["Opener", "Glass Hearts (Live)"])
+        #expect(show.currentSong?.title == "Glass Hearts (Live)")
+        #expect(show.status == "IMPORTED FROM YOUTUBE / GLASS HEARTS (LIVE)")
+        #expect(show.linkImportProgress == nil)
+    }
+
+    @Test func importWhilePlayingDoesNotCutTheSong() async throws {
+        let (show, engine) = try setup(FakeLinkDownloader())
+        show.togglePlay()
+        await show.importFromLink("https://example.com/Night%20Runner.wav")
+        #expect(engine.isPlaying)
+        #expect(show.currentSong?.title == "Opener")
+        #expect(show.library.songs.count == 2)
+    }
+
+    @Test func reportsUnsupportedAndBadLinks() async throws {
+        let (show, _) = try setup(FakeLinkDownloader(supportsYouTube: false))
+        #expect(!show.supportsYouTubeImport)
+        await show.importFromLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+        #expect(show.status == "YOUTUBE IMPORT IS ONLY IN THE MAC APP")
+        await show.importFromLink("https://www.youtube.com/playlist?list=PL1")
+        #expect(show.status == "LINK / PASTE ONE YOUTUBE VIDEO, NOT A PLAYLIST OR CHANNEL")
+        await show.importFromLink("hello")
+        #expect(show.status == "LINK / NOT A WEB LINK")
+        #expect(show.library.songs.count == 1)
+    }
+
+    @Test func cancelLeavesLibraryUnchanged() async throws {
+        let (show, _) = try setup(FakeLinkDownloader(blocks: true))
+        let task = Task { await show.importFromLink("https://youtu.be/aqz-KE-bpKQ") }
+        while show.linkImportProgress == nil { await Task.yield() }
+        show.cancelLinkImport()
+        let ok = await task.value
+        #expect(!ok)
+        #expect(show.status == "DOWNLOAD CANCELLED")
+        #expect(show.library.songs.count == 1)
+        #expect(show.linkImportProgress == nil)
+    }
+}

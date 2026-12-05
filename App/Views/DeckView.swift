@@ -64,7 +64,16 @@ struct TopRow: View {
             }
             Spacer(minLength: 8)
             if isPad {
-                ToolButton(title: "IMPORT", systemImage: "plus") { ui.isImporterPresented = true }
+                Menu {
+                    Button("Audio Files…", systemImage: "folder") { ui.isImporterPresented = true }
+                    Button("From Link…", systemImage: "link") { ui.isLinkSheetPresented = true }
+                } label: {
+                    ToolButtonLabel(title: "IMPORT", systemImage: "plus")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .foregroundStyle(Neon.muted)
                 if !show.isLocked {
                     ToolButton(title: "SETLIST", systemImage: "list.number") { ui.isSetlistPresented = true }
                 }
@@ -81,17 +90,26 @@ struct ToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .tracking(0.8)
-                .padding(.horizontal, 11)
-                .frame(minHeight: 36)
-                .background(Neon.control, in: RoundedRectangle(cornerRadius: 5))
-                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.padBorder))
-                .contentShape(Rectangle())
+            ToolButtonLabel(title: title, systemImage: systemImage)
         }
         .buttonStyle(.plain)
         .foregroundStyle(Neon.muted)
+    }
+}
+
+struct ToolButtonLabel: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.system(size: 11, weight: .semibold))
+            .tracking(0.8)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 36)
+            .background(Neon.control, in: RoundedRectangle(cornerRadius: 5))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.padBorder))
+            .contentShape(Rectangle())
     }
 }
 
@@ -532,6 +550,13 @@ struct EmptyLibrary: View {
             }
             .buttonStyle(.plain)
             .disabled(show.isImporting)
+            Button { ui.isLinkSheetPresented = true } label: {
+                Label("IMPORT FROM LINK", systemImage: "link")
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.8)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Neon.cyan)
             #if os(macOS)
             Text("or drop files onto the window").font(.system(size: 11)).foregroundStyle(Neon.dim)
             #endif

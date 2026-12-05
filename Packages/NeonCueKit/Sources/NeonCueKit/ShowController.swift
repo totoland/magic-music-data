@@ -615,6 +615,86 @@ public final class ShowController {
             : "IMPORTED \(imported.count) / FAILED: \(failed.joined(separator: ", "))"
     }
 
+    // MARK: - Import from a link (YouTube on Mac, Dropbox, Google Drive, direct files)
+
+    /// Fetches links for `importFromLink`. The app swaps in one with YouTube support on Mac.
+    @ObservationIgnored public var linkDownloader: any AudioLinkDownloading = AudioLinkDownloader()
+    /// Non-nil while a link import runs: 0…1, or -1 while the size is unknown.
+    public private(set) var linkImportProgress: Double?
+    @ObservationIgnored private var linkTask: Task<URL, Error>?
+
+    public var supportsYouTubeImport: Bool { linkDownloader.supportsYouTube }
+
+    /// Downloads the audio behind a pasted link into a temp folder, then imports it like a file
+    /// (copied into the library, Auto BPM). Like file import, it's append-only, so it's allowed
+    /// under Stage Lock and while playing. A link import is selected when nothing is playing.
+    @discardableResult
+    public func importFromLink(_ text: String) async -> Bool {
+        guard linkImportProgress == nil else { return false }
+        let link: AudioLink
+        do {
+            link = try AudioLink.parse(text)
+        } catch .youtubeNeedsVideo {
+            status = "LINK / PASTE ONE YOUTUBE VIDEO, NOT A PLAYLIST OR CHANNEL"
+            return false
+        } catch {
+            status = "LINK / NOT A WEB LINK"
+            return false
+        }
+        if link.isYouTube && !linkDownloader.supportsYouTube {
+            status = "YOUTUBE IMPORT IS ONLY IN THE MAC APP"
+            return false
+        }
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: "NeonCue-Link-\(UUID().uuidString)")
+        let downloader = linkDownloader
+        let source = link.sourceLabel
+        linkImportProgress = -1
+        status = "DOWNLOADING / \(source)…"
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            try await downloader.download(link, into: folder) { fraction in
+                Task { @MainActor in self?.reportLinkProgress(fraction, source: source) }
+            }
+        }
+        linkTask = task
+        defer {
+            linkTask = nil
+            linkImportProgress = nil
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let file: URL
+        do {
+            file = try await task.value
+        } catch is CancellationError {
+            status = "DOWNLOAD CANCELLED"
+            return false
+        } catch let error as URLError where error.code == .cancelled {
+            status = "DOWNLOAD CANCELLED"
+            return false
+        } catch {
+            status = "DOWNLOAD FAILED / \(error.localizedDescription.uppercased())"
+            return false
+        }
+        let before = Set(library.songs.map(\.id))
+        await importFiles([file])
+        guard let song = library.songs.last(where: { !before.contains($0.id) }) else { return false }
+        if !isPlaying { load(songID: song.id, announce: false) }
+        status = "IMPORTED FROM \(source) / \(song.title.uppercased())"
+        return true
+    }
+
+    public func cancelLinkImport() {
+        linkTask?.cancel()
+    }
+
+    private func reportLinkProgress(_ fraction: Double?, source: String) {
+        guard linkImportProgress != nil, linkTask?.isCancelled == false else { return }
+        linkImportProgress = fraction ?? -1
+        if let fraction {
+            status = "DOWNLOADING / \(source) / \(Int(fraction * 100))%"
+        }
+    }
+
     // MARK: - Engine events
 
     private func handleSongFinished() {

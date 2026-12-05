@@ -9,12 +9,46 @@ import NeonCueKit
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugZoom 8 -debugZoomAt 52
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugToggleStem 2
 ///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugSplitStems YES
+///   NeonCue.app/Contents/MacOS/NeonCue -debugFetchLink <url>   (download only, prints, then quits)
+///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugLinkSheet YES
 /// Never compiled into release builds.
 @MainActor
 enum DebugLaunchHooks {
     static func run(_ show: ShowController, ui: UIState) async {
         let defaults = UserDefaults.standard
         try? await Task.sleep(for: .milliseconds(600))
+        if defaults.bool(forKey: "debugLinkSheet") { ui.isLinkSheetPresented = true }
+        #if os(macOS)
+        // -debugRunYTDLP "--version" → runs the bundled helper inside the sandbox, prints its output.
+        if let args = defaults.string(forKey: "debugRunYTDLP"), let fetcher = YTDLPAudioFetcher.bundled() {
+            let process = Process()
+            process.executableURL = fetcher.executable
+            process.arguments = args.split(separator: " ").map(String.init)
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            try? process.run()
+            process.waitUntilExit()
+            print("YTDLP status \(process.terminationStatus)\n" + String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+            exit(0)
+        }
+        #endif
+        // Exercises the real downloader inside the app sandbox without touching the library.
+        if let link = defaults.string(forKey: "debugFetchLink") {
+            let folder = FileManager.default.temporaryDirectory.appending(path: "debug-fetch-\(UUID().uuidString)")
+            do {
+                let parsed = try AudioLink.parse(link)
+                let started = Date()
+                let file = try await show.linkDownloader.download(parsed, into: folder) { _ in }
+                let size = (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+                print("DEBUG FETCH OK \(parsed.sourceLabel) \"\(file.lastPathComponent)\" \(size / 1024) KB "
+                      + String(format: "in %.1fs", Date().timeIntervalSince(started)))
+            } catch {
+                print("DEBUG FETCH FAILED \(error.localizedDescription)")
+            }
+            try? FileManager.default.removeItem(at: folder)
+            exit(0)
+        }
         if defaults.bool(forKey: "debugEditMode"), show.isLocked { show.toggleLock() }
         if defaults.bool(forKey: "debugMetronome"), !show.settings.metronome { show.toggleMetronome() }
         if defaults.bool(forKey: "debugOutputSheet") { ui.isOutputSheetPresented = true }

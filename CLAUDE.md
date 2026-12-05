@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`.
+NEON//CUE (working design name, not an approved app name): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`; link/YouTube import: `docs/adr/0003-link-import.md`.
 
 **Requirement history:** HANDOFF.md says "no multi-track"; the user reversed that on 2026-12-02 (ADR 0002). Stems are optional per song. The full-mix file is still required: it drives the waveform and Auto BPM, and it is the fallback when stems are missing.
 
@@ -38,7 +38,13 @@ On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it
 ~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py && xcodegen generate
 ```
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`).
+YouTube import (Mac only; ~124 MB yt-dlp folder build in gitignored `Vendor/`; without it the app builds and YouTube links are refused):
+
+```bash
+scripts/fetch-yt-dlp.sh            # latest, SHA-256 checked; or pass a version, e.g. 2026.11.23
+```
+
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugLinkSheet YES`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
 
 ## Architecture
 
@@ -65,6 +71,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - Attaching or removing stems needs edit mode and playback stopped.
   - A missing stem file falls back to the full mix.
   - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
+- **Import from link** (`importFromLink`) is append-only like file import: allowed under lock and while playing; the new song is loaded only when nothing plays.
 
 ### Audio engine (`PlaybackEngine.swift`)
 
@@ -92,6 +99,13 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 - Output is written per segment (float WAV), and the residual (mix − Σ stems) is folded into OTHER.
 - `StemSeparating` is the seam: tests inject `FakeSeparator` / `PassThroughNetwork`.
 - The app bundles the model through a build-phase script (not a file reference) so clones without `Models/` still build.
+
+### Link import (`LinkImport.swift`)
+
+- `AudioLink.parse` (pure): YouTube single video (playlists/channels refused), Dropbox → `dl=1`, Google Drive → `drive.usercontent.google.com/download?…&confirm=t`, else a plain link.
+- `AudioLinkDownloader` (seam: `AudioLinkDownloading`; tests inject `FakeLinkDownloader` or stub `URLProtocol`): `URLSession` download with progress; refuses non-2xx and `text/html`, validates with `AVAudioFile`, then hands off to `importFiles`.
+- YouTube: `YTDLPAudioFetcher` (macOS only) runs the bundled yt-dlp as a `Process` (`bestaudio[ext=m4a]`, no ffmpeg), parses a custom progress template, cancel = `terminate()`. iPad has no YouTube path.
+- **Sandbox:** only the yt-dlp *folder* build works (the single-file PyInstaller build dies on `semctl`). The `project.yml` build phase copies `Vendor/yt-dlp` into `Resources/yt-dlp`, signs each Mach-O in `_internal`, then signs the executable with `App/yt-dlp.entitlements` (sandbox + inherit + disable-library-validation). Keep that order if you touch it.
 
 ### Analysis
 

@@ -28,6 +28,12 @@ struct RootView: View {
             }
             .sheet(isPresented: $ui.isSetlistPresented) { SetlistSheet() }
             .sheet(isPresented: $ui.isOutputSheetPresented) { OutputSettingsSheet() }
+            .sheet(isPresented: $ui.isLinkSheetPresented) { LinkImportSheet() }
+            // "Open in…" / Share from Files, Mail, AirDrop (iPad) or Finder's Open With (Mac).
+            .onOpenURL { url in
+                guard url.isFileURL else { return }
+                Task { await show.importFiles([url]) }
+            }
             .alert("Rename cue", isPresented: Binding(
                 get: { ui.renamingCue != nil },
                 set: { if !$0 { ui.renamingCue = nil } }

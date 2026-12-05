@@ -23,6 +23,10 @@ struct NeonCueApp: App {
         if let model = StemModel.bundledURL() {
             show.stemSeparator = DemucsSeparator(network: CoreMLDemucsNetwork(modelURL: model))
         }
+        #if os(macOS)
+        // Import from link; YouTube only when the build bundles yt-dlp (scripts/fetch-yt-dlp.sh).
+        show.linkDownloader = AudioLinkDownloader(youtube: YTDLPAudioFetcher.bundled())
+        #endif
         _show = State(initialValue: show)
     }
 
@@ -65,6 +69,7 @@ struct NeonCueApp: App {
 @Observable
 final class UIState {
     var isImporterPresented = false
+    var isLinkSheetPresented = false
     var isSetlistPresented = false
     var isOutputSheetPresented = false
     var editingSongID: UUID?
@@ -101,6 +106,8 @@ struct ShowCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Import Audio…") { ui.isImporterPresented = true }
                 .keyboardShortcut("o")
+            Button("Import from Link…") { ui.isLinkSheetPresented = true }
+                .keyboardShortcut("o", modifiers: [.command, .shift])
         }
         CommandMenu("Show") {
             Button(show.isLocked ? "Unlock (Edit Mode)" : "Stage Lock") { show.toggleLock() }

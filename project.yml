@@ -46,6 +46,36 @@ targets:
           mkdir -p "$DEST"
           xcrun coremlcompiler compile "$MODEL" "$DEST"
           touch "$DEST/HTDemucs6s.mlmodelc"
+      # YouTube import (Mac only): scripts/fetch-yt-dlp.sh unpacks yt-dlp's folder build into
+      # Vendor/yt-dlp (gitignored). Copied to Contents/Resources/yt-dlp; every Mach-O is signed and
+      # the executable inherits the app sandbox. Leave Vendor/yt-dlp out of App Store builds
+      # (guideline 5.2.3); without it YouTube import is hidden.
+      - name: Bundle yt-dlp (optional, Mac)
+        basedOnDependencyAnalysis: false
+        script: |
+          SRC="$SRCROOT/Vendor/yt-dlp"
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/yt-dlp"
+          STAMP="$DERIVED_FILE_DIR/yt-dlp.signed"
+          if [ "$PLATFORM_NAME" != "macosx" ] || [ ! -x "$SRC/yt-dlp_macos" ]; then
+            [ "$PLATFORM_NAME" = "macosx" ] && echo "note: Vendor/yt-dlp not found; building without YouTube import"
+            rm -rf "$DEST" "$STAMP"
+            exit 0
+          fi
+          if [ -x "$DEST/yt-dlp_macos" ] && [ "$STAMP" -nt "$SRC/yt-dlp_macos" ]; then
+            exit 0
+          fi
+          rm -rf "$DEST"
+          mkdir -p "$(dirname "$DEST")"
+          ditto "$SRC" "$DEST"
+          IDENTITY="${EXPANDED_CODE_SIGN_IDENTITY:--}"
+          find "$DEST/_internal" -type f | while read -r f; do
+            if file -b "$f" | grep -q "Mach-O"; then
+              codesign --force --options runtime --timestamp=none --sign "$IDENTITY" "$f" || exit 1
+            fi
+          done
+          codesign --force --options runtime --timestamp=none \
+            --entitlements "$SRCROOT/App/yt-dlp.entitlements" --sign "$IDENTITY" "$DEST/yt-dlp_macos"
+          mkdir -p "$DERIVED_FILE_DIR" && touch "$STAMP"
     settings:
       base:
         PRODUCT_NAME: NeonCue

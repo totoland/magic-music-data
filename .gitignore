@@ -6,3 +6,4 @@ Packages/NeonCueKit/.build/
 Packages/NeonCueKit/.swiftpm/
 .DS_Store
 Models/
+Vendor/

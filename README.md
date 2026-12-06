@@ -53,7 +53,7 @@ build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Applica
 | Jump to cue + play | `1`–`9` | tap pad (fires on touch-down) |
 | Play / pause | `Space` | PLAY |
 | Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
-| Stem level (−24 … +6 dB) | `⇧Q`…`⇧I` +1 dB, `⌥Q`…`⌥I` −1 dB (LEVELS can stay hidden); or LEVELS → slider or − / +, double-click the dB value = 0 dB | LEVELS → slider or − / + |
+| Stem level (−24 … +6 dB) | `⇧Q`…`⇧I` +1 dB, `⌥Q`…`⌥I` −1 dB (LEVELS can stay hidden); or LEVELS → slider, ↺ = 0 dB | LEVELS → slider or − / +, ↺ = 0 dB |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
@@ -106,11 +106,15 @@ Without it the app still builds; AI SPLIT is disabled.
 3. **STEMS | FULL MIX** switches what plays without deleting anything (A/B with the original,
    then back, no new split). **⋯ → Delete Stems…** removes them for good. Both need playback stopped.
 
-**Levels:** **LEVELS** (stem strip header) opens a row under each stem: slider for quick moves,
-− / + for exact 1 dB steps, double-tap the value for 0 dB, **0 dB ALL** resets. On Mac, ⇧ + the stem's
-mute key raises it 1 dB and ⌥ + the key lowers it, without opening LEVELS. Works live and under
-Stage Lock; saved per song. Boost tops out at +6 dB: past that the summed mix clips, so turn the
-other stems down instead. A boosted stem shows its level on the pad in the accent color.
+**Levels:** **LEVELS** (stem strip header) opens a slider under each stem; the value shows on the
+stem pad. ↺ next to a slider puts that stem back to 0 dB, **0 dB ALL** resets every stem. iPad adds
+− / + for exact 1 dB steps; on Mac, ⇧ + the stem's mute key raises it 1 dB and ⌥ + the key lowers
+it, without opening LEVELS. Works live and under Stage Lock; saved per song. Boost tops out at
++6 dB: past that the summed mix clips, so turn the other stems down instead.
+
+**Reading the pads:** a stem that is on is plain; a muted one turns magenta, so the exception is
+what stands out. A level other than 0 dB stays on the pad even with LEVELS hidden (boost in the
+accent color). Cue pads carry the accent number and fill the row.
 
 Listen to AI-separated stems through a real PA before a show — artifacts are more audible there.
 

@@ -6,34 +6,58 @@ struct DeckView: View {
     let isPad: Bool
     @Environment(ShowController.self) private var show
     @State private var width: CGFloat = 1000
+    /// Height of the area above the transport, and of what is laid out in it.
+    @State private var availableHeight: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
+    @State private var squeeze: CGFloat = 0
 
     var body: some View {
-        let metrics = DeckMetrics(isPad: isPad, width: width)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                TopRow(isPad: isPad)
-                    .padding(.bottom, isPad ? 16 : 22)
-                if let song = show.currentSong {
-                    SongHeader(song: song, metrics: metrics)
-                        .padding(.bottom, isPad ? 18 : 22)
-                    WaveformTimeline(song: song, metrics: metrics)
-                    if song.hasStems {
-                        StemStrip(song: song, metrics: metrics)
-                            .padding(.top, 20)
+        let metrics = DeckMetrics(isPad: isPad, width: width, squeeze: squeeze)
+        // Transport, status and footer are pinned: PLAY never scrolls away. Above them the
+        // waveform shrinks first (down to 40 pt) so stems and cue pads stay visible; only when
+        // that is not enough (small window, two-line title, many cues) does the area scroll.
+        VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    TopRow(isPad: isPad)
+                        .padding(.bottom, isPad ? 16 : 12)
+                    if let song = show.currentSong {
+                        SongHeader(song: song, metrics: metrics)
+                            .padding(.bottom, isPad ? 18 : 16)
+                        WaveformTimeline(song: song, metrics: metrics)
+                        if song.hasStems {
+                            StemStrip(song: song, metrics: metrics)
+                                .padding(.top, isPad ? 20 : 16)
+                        }
+                        CueSection(song: song, metrics: metrics)
+                            .padding(.top, isPad ? 22 : 18)
+                            .padding(.bottom, 10)
+                    } else {
+                        EmptyLibrary()
                     }
-                    CueSection(song: song, metrics: metrics)
-                        .padding(.top, 22)
-                    TransportBar(metrics: metrics)
-                        .padding(.top, isPad ? 16 : 22)
-                    DeckFooter()
-                } else {
-                    EmptyLibrary()
+                }
+                .padding(.horizontal, metrics.horizontalPadding)
+                .padding(.top, isPad ? 20 : 16)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                    contentHeight = $0
+                    fit(maxSqueeze: metrics.maxSqueeze)
                 }
             }
-            .padding(.horizontal, metrics.horizontalPadding)
-            .padding(.top, isPad ? 20 : 22)
+            .scrollBounceBehavior(.basedOnSize)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                availableHeight = $0
+                fit(maxSqueeze: metrics.maxSqueeze)
+            }
+            if show.currentSong != nil {
+                VStack(alignment: .leading, spacing: 0) {
+                    StatusLine()
+                    TransportBar(metrics: metrics)
+                        .padding(.top, isPad ? 12 : 14)
+                    DeckFooter()
+                }
+                .padding(.horizontal, metrics.horizontalPadding)
+            }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background(
             ZStack {
                 Neon.background
@@ -43,6 +67,15 @@ struct DeckView: View {
             .ignoresSafeArea()
         )
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// `contentHeight` already includes the current squeeze, so add it back to get the natural
+    /// height; the result is stable (shrinking the waveform doesn't change the natural height).
+    private func fit(maxSqueeze: CGFloat) {
+        guard availableHeight > 0, contentHeight > 0 else { return }
+        let overflow = (contentHeight + squeeze - availableHeight).rounded(.up)
+        let wanted = min(max(0, overflow), maxSqueeze)
+        if abs(wanted - squeeze) >= 1 { squeeze = wanted }
     }
 }
 

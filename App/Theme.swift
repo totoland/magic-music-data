@@ -55,15 +55,25 @@ extension Font {
 struct DeckMetrics {
     let isPad: Bool
     let width: CGFloat
+    /// Points the waveform gives up so stems and cue pads stay on screen without scrolling
+    /// (0…`maxSqueeze`, set by `DeckView` from the space it actually has).
+    var squeeze: CGFloat = 0
 
     var titleSize: CGFloat { width < 620 ? 34 : (isPad ? 39 : 48) }
-    var waveAreaHeight: CGFloat { isPad ? 124 : 148 }
-    var waveHeight: CGFloat { isPad ? 70 : 87 }
-    var cueColumns: Int {
-        if isPad { return width < 620 ? 2 : 3 }
-        return width < 760 ? 3 : 6
+    var waveAreaHeight: CGFloat { (isPad ? 124 : 148) - squeeze }
+    var waveHeight: CGFloat { (isPad ? 70 : 87) - squeeze }
+    /// The waveform never gets shorter than 40 pt.
+    var maxSqueeze: CGFloat { (isPad ? 70 : 87) - 40 }
+    /// Cue pads fill the row: few cues get wide pads instead of a half-empty grid. More cues than
+    /// fit in one row split into two even rows (9 cues on Mac = 5 + 4, not 6 + 3).
+    func cueColumns(count: Int) -> Int {
+        let perRow = isPad ? (width < 620 ? 2 : 3) : (width < 760 ? 3 : 6)
+        let count = max(1, count)
+        if count <= perRow { return max(isPad ? perRow : 2, count) }
+        let rows = Int((Double(count) / Double(perRow)).rounded(.up))
+        return min(perRow, Int((Double(count) / Double(rows)).rounded(.up)))
     }
-    var padMinHeight: CGFloat { isPad ? 92 : (cueColumns == 6 ? 99 : 84) }
+    var padMinHeight: CGFloat { isPad ? 84 : 64 }
     var transportHeight: CGFloat { isPad ? 56 : 44 }
     var horizontalPadding: CGFloat { width < 620 ? 16 : (isPad ? 28 : 24) }
     var showArt: Bool { width >= 620 }

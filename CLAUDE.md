@@ -146,6 +146,8 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - Helpers synthesize WAVs and beat tracks (`makeWAV`, `makeBeatTrack`).
   - The real-engine count-in timing test measures wall-clock time, because parallel suites can stall the MainActor.
 - iPad pads fire on **touch-down** while locked, via `InstantButtonStyle`.
+- Deck hierarchy (keep it when adding controls): the accent color is for PLAY and cue pads only; stem pads are neutral when on and magenta when muted; cyan is the waveform. View options (LEVELS) stay neutral.
+- `DeckView` pins status + transport + footer below a scroll area. The waveform gives up height first (`DeckMetrics.squeeze`, down to 40 pt) so stems and cue pads fit; the area scrolls only when that isn't enough.
 - Theme colors live in `Theme.swift`:
 
   | Use | Hex |

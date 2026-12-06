@@ -593,23 +593,29 @@ struct CueSection: View {
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: metrics.isPad ? 10 : 8),
-                                     count: metrics.cueColumns),
+                                     count: metrics.cueColumns(count: song.cues.count)),
                       spacing: metrics.isPad ? 10 : 8) {
                 ForEach(Array(song.cues.enumerated()), id: \.element.id) { index, cue in
                     CuePad(index: index, cue: cue, metrics: metrics, isActive: index == show.activeCueIndex,
                            bar: song.grid?.position(at: cue.time).bar)
                 }
             }
-
-            Text(show.status)
-                .font(.mono(11))
-                .tracking(0.3)
-                .foregroundStyle(Neon.accent)
-                .lineLimit(1)
-                .frame(minHeight: 17, alignment: .leading)
-                .padding(.top, -2)
-                .accessibilityAddTraits(.updatesFrequently)
         }
+    }
+}
+
+/// One-line status under the cues ("GUITAR MUTED", "STAGE LOCK…"). Pinned with the transport.
+struct StatusLine: View {
+    @Environment(ShowController.self) private var show
+
+    var body: some View {
+        Text(show.status)
+            .font(.mono(11))
+            .tracking(0.3)
+            .foregroundStyle(Neon.accent)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, minHeight: 17, alignment: .leading)
+            .accessibilityAddTraits(.updatesFrequently)
     }
 }
 
@@ -624,7 +630,12 @@ struct CuePad: View {
     @Environment(UIState.self) private var ui
 
     private var keyLabel: String { "\(index + 1)" }
-    private var barLabel: String? { bar.map { "BAR \($0)" } }
+    private var compact: Bool { metrics.isPad && metrics.width < 620 }
+    /// "BAR 28 · 00:52.0", or only the time when the song has no bar grid.
+    private var position: String {
+        let time = TimeFormat.withTenths(cue.time)
+        return bar.map { "BAR \($0) · \(time)" } ?? time
+    }
 
     var body: some View {
         Button { show.triggerCue(at: index) } label: { label }
@@ -648,89 +659,34 @@ struct CuePad: View {
             }
     }
 
-    @ViewBuilder
+    /// The most-pressed control after PLAY, so it reads like one: a big accent number (the key on
+    /// Mac, the pad number on iPad), the cue name large, bar and time small. The cue that was fired
+    /// last is brighter; nothing else decorates the pad.
     private var label: some View {
-        Group {
-            if metrics.isPad {
-                HStack(alignment: .center, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        name.font(.system(size: metrics.width < 620 ? 13 : 16, weight: .semibold))
-                        time.font(.mono(12))
-                    }
-                    Spacer(minLength: 0)
-                    keyCap(size: 32, fontSize: 13)
-                }
-                .padding(.horizontal, metrics.width < 620 ? 12 : 16)
-                .padding(.vertical, 12)
-            } else {
-                VStack(alignment: .leading, spacing: 9) {
-                    HStack {
-                        keyCap(size: 19, fontSize: 11)
-                        Spacer(minLength: 0)
-                        if let barLabel {
-                            Text(barLabel)
-                                .font(.mono(10))
-                                .foregroundStyle(isActive ? Neon.accent.opacity(0.8) : Neon.dim)
-                                .lineLimit(1)
-                        }
-                    }
-                    name.font(.system(size: 11, weight: .semibold))
-                    Spacer(minLength: 0)
-                    time.font(.mono(11))
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 11)
+        let cap: CGFloat = metrics.isPad ? (compact ? 34 : 42) : 32
+        return HStack(alignment: .center, spacing: metrics.isPad ? 14 : 12) {
+            Text(keyLabel)
+                .font(.mono(cap * 0.52, .bold))
+                .foregroundStyle(Neon.accentInk)
+                .frame(width: cap, height: cap)
+                .background(Neon.accent, in: RoundedRectangle(cornerRadius: 5))
+            VStack(alignment: .leading, spacing: metrics.isPad ? 5 : 3) {
+                Text(cue.name.uppercased())
+                    .font(.system(size: metrics.isPad ? (compact ? 14 : 17) : 15, weight: .semibold))
+                    .tracking(0.2)
+                    .lineLimit(1)
+                    .foregroundStyle(isActive ? Neon.accent : Neon.text)
+                Text(position)
+                    .font(.mono(metrics.isPad ? 12 : 11))
+                    .foregroundStyle(Neon.muted)
+                    .lineLimit(1)
             }
+            Spacer(minLength: 0)
         }
+        .padding(.horizontal, metrics.isPad ? (compact ? 12 : 16) : 12)
         .frame(maxWidth: .infinity, minHeight: metrics.padMinHeight, alignment: .leading)
-        .background(background)
-        .overlay(alignment: .top) {
-            // Inset highlight line at the top of each pad.
-            Rectangle()
-                .fill(isActive ? Neon.accent : Color(hex: 0x767088))
-                .frame(height: 2)
-                .padding(.horizontal, 1)
-                .padding(.top, 1)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isActive ? Neon.accent : Neon.padBorder))
-        .shadow(color: Neon.accent.opacity(isActive ? 0.16 : 0), radius: 16)
-        .contentShape(RoundedRectangle(cornerRadius: 6))
-    }
-
-    private var name: some View {
-        Text(cue.name.uppercased())
-            .tracking(0.2)
-            .lineLimit(1)
-            .foregroundStyle(isActive ? Neon.accent : Neon.text)
-    }
-
-    private var time: some View {
-        // iPad pads show "00:52.0 · BAR 28" on one line; Mac shows the bar in the key row.
-        let text = metrics.isPad && barLabel != nil
-            ? "\(TimeFormat.withTenths(cue.time)) · \(barLabel!)"
-            : TimeFormat.withTenths(cue.time)
-        return Text(text)
-            .foregroundStyle(Color(hex: 0xA3A2B8))
-            .lineLimit(1)
-    }
-
-    private func keyCap(size: CGFloat, fontSize: CGFloat) -> some View {
-        Text(keyLabel)
-            .font(.mono(fontSize, .semibold))
-            .foregroundStyle(isActive ? Neon.accentInk : Color(hex: 0xC5C4D3))
-            .frame(minWidth: size, minHeight: size * 0.95)
-            .background(isActive ? Neon.accent : Color(hex: 0x20202E), in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(isActive ? Neon.accent : Color(hex: 0x474354)))
-    }
-
-    @ViewBuilder
-    private var background: some View {
-        if isActive {
-            LinearGradient(colors: [Color(hex: 0x2A321B), Color(hex: 0x191E18)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-        } else {
-            Neon.pad
-        }
+        .background(isActive ? Neon.accentSurface : Color(hex: 0x15180F), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(isActive ? Neon.accent : Neon.accentBorder))
+        .contentShape(RoundedRectangle(cornerRadius: 8))
     }
 }

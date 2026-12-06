@@ -30,7 +30,7 @@ struct StemStrip: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns),
                       alignment: .leading, spacing: 8) {
                 ForEach(Array(stems.enumerated()), id: \.element.id) { index, stem in
-                    VStack(spacing: 6) {
+                    VStack(spacing: metrics.isPad ? 6 : 4) {
                         StemPad(index: index, stem: stem, metrics: metrics)
                         if showsLevels {
                             StemLevel(index: index, stem: stem, metrics: metrics)
@@ -53,7 +53,7 @@ struct StemStrip: View {
             } else {
                 Text("\(stems.filter { !$0.isMuted }.count)/\(stems.count) ON")
                     .font(.mono(11))
-                    .foregroundStyle(Neon.cyan.opacity(0.85))
+                    .foregroundStyle(Neon.dim)
             }
             Spacer()
             if !bypassed {
@@ -112,47 +112,48 @@ struct StemPad: View {
     private var help: String { "\(isOn ? "Mute" : "Unmute") \(stem.name)" }
     #endif
 
+    /// ON is the quiet state; MUTED is the loud one (magenta), so the exception is what you see
+    /// from across the stage. The second line carries only what differs from normal: MUTED, or a
+    /// level other than 0 dB (shown even with LEVELS hidden, so a boost is never a surprise).
     private var label: some View {
-        HStack(spacing: 8) {
-            Text(key)
-                .font(.mono(metrics.isPad ? 12 : 10, .semibold))
-                .foregroundStyle(isOn ? Neon.accentInk : Color(hex: 0xC5C4D3))
-                .frame(minWidth: metrics.isPad ? 26 : 19, minHeight: metrics.isPad ? 24 : 18)
-                .background(isOn ? Neon.cyan : Color(hex: 0x20202E), in: RoundedRectangle(cornerRadius: 3))
-                .overlay(RoundedRectangle(cornerRadius: 3).stroke(isOn ? Neon.cyan : Color(hex: 0x474354)))
-            VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: metrics.isPad ? 5 : 4) {
+            HStack(spacing: metrics.isPad ? 8 : 6) {
+                Text(key)
+                    .font(.mono(metrics.isPad ? 12 : 10, .semibold))
+                    .foregroundStyle(isOn ? Neon.dim : Neon.magenta)
+                    .frame(minWidth: metrics.isPad ? 26 : 19, minHeight: metrics.isPad ? 24 : 18)
+                    .overlay(RoundedRectangle(cornerRadius: 3).stroke(isOn ? Neon.controlBorder : Neon.magenta))
                 Text(stem.name)
-                    .font(.system(size: metrics.isPad ? 14 : 11, weight: .semibold))
-                    .foregroundStyle(isOn ? Neon.text : Neon.dim)
-                    .strikethrough(!isOn, color: Neon.dim)
+                    .font(.system(size: metrics.isPad ? 14 : 12, weight: .semibold))
+                    .foregroundStyle(isOn ? Neon.text : Neon.magenta)
                     .lineLimit(1)
-                HStack(spacing: 5) {
-                    Text(isOn ? "ON" : "MUTED")
-                        .foregroundStyle(isOn ? Neon.cyan : Neon.magenta)
-                    // The level stays visible even with LEVELS hidden, so a boost is never a surprise.
-                    if stem.gain != 0 {
-                        Text(StemRules.gainLabel(stem.gain))
-                            .foregroundStyle(stem.gain > 0 ? Neon.accent : Neon.dim)
-                    }
-                }
-                .font(.mono(10))
-                .lineLimit(1)
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
-            Image(systemName: isOn ? "speaker.wave.2.fill" : "speaker.slash.fill")
-                .font(.system(size: metrics.isPad ? 14 : 11))
-                .foregroundStyle(isOn ? Neon.cyan : Neon.dim)
+            Text(detail)
+                .font(.mono(metrics.isPad ? 11 : 10, .semibold))
+                .foregroundStyle(isOn ? (stem.gain > 0 ? Neon.accent : Neon.muted) : Neon.magenta)
+                .lineLimit(1)
+                .frame(minHeight: metrics.isPad ? 15 : 13, alignment: .leading)
         }
         .padding(.horizontal, metrics.isPad ? 12 : 9)
-        .frame(maxWidth: .infinity, minHeight: metrics.isPad ? 56 : 40, alignment: .leading)
-        .background(isOn ? Color(hex: 0x10232A) : Neon.pad, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isOn ? Neon.cyan.opacity(0.55) : Neon.padBorder))
+        .padding(.vertical, metrics.isPad ? 9 : 7)
+        .frame(maxWidth: .infinity, minHeight: metrics.isPad ? 60 : 46, alignment: .leading)
+        .background(isOn ? Neon.pad : Neon.magentaSurface, in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(isOn ? Neon.padBorder : Neon.magenta))
         .contentShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var detail: String {
+        if !isOn { return stem.gain == 0 ? "MUTED" : "MUTED · \(StemRules.gainLabel(stem.gain))" }
+        return stem.gain == 0 ? " " : StemRules.gainLabel(stem.gain)
     }
 }
 
-/// − [slider] + and a dB readout. Slider = quick moves, − / + = exact 1 dB steps (easy to hit on
-/// stage, no fine dragging), double-tap the readout = back to 0 dB. Boost shows in the accent color.
+/// The level slider under a pad, as wide as the pad. The value is on the pad itself, so the row
+/// is only the control: a slider and a small reset button that shows once the level isn't 0 dB.
+/// Mac steps 1 dB with ⇧ / ⌥ + the stem key; iPad adds − / + buttons for exact steps without
+/// fine dragging.
+/// A stem still at 0 dB is dimmed, so the ones you changed stand out.
 struct StemLevel: View {
     let index: Int
     let stem: Stem
@@ -162,11 +163,11 @@ struct StemLevel: View {
     @State private var dragValue: Double?
 
     private var value: Double { dragValue ?? stem.gain }
-    private var size: CGFloat { metrics.isPad ? 36 : 24 }
+    private var size: CGFloat { 36 }
 
     var body: some View {
-        HStack(spacing: metrics.isPad ? 6 : 4) {
-            step(-1, systemImage: "minus", label: "Lower")
+        HStack(spacing: 6) {
+            if metrics.isPad { step(-1, systemImage: "minus", label: "Lower") }
             Slider(value: Binding(get: { value }, set: { newValue in
                 dragValue = newValue
                 show.setStemGain(at: index, to: newValue, save: false)
@@ -175,32 +176,40 @@ struct StemLevel: View {
                 show.setStemGain(at: index, to: final)
                 dragValue = nil
             }
-            .tint(value > 0 ? Neon.accent : Neon.cyan)
+            .tint(value > 0 ? Neon.accent : Neon.muted)
             .controlSize(metrics.isPad ? .regular : .mini)
+            .opacity(value == 0 ? 0.45 : 1)
             .accessibilityLabel("\(stem.name) level")
             .accessibilityValue(StemRules.gainLabel(value))
-            step(1, systemImage: "plus", label: "Raise")
-            Text(StemRules.gainLabel(value))
-                .font(.mono(metrics.isPad ? 11 : 10, .semibold))
-                .monospacedDigit()
-                .foregroundStyle(value > 0 ? Neon.accent : (value < 0 ? Neon.muted : Neon.dim))
-                .frame(width: metrics.isPad ? 58 : 46, alignment: .trailing)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) { show.setStemGain(at: index, to: 0) }
-                .help("Double-click: back to 0 dB")
-                .accessibilityHidden(true)
+            if metrics.isPad { step(1, systemImage: "plus", label: "Raise") }
+            reset
         }
-        .padding(.horizontal, metrics.isPad ? 6 : 4)
-        .frame(minHeight: size + 6)
-        .background(Neon.surface, in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Neon.borderSoft))
+        .frame(minHeight: metrics.isPad ? size : 18)
+    }
+
+    /// Back to 0 dB. Keeps its space at 0 dB (hidden), so the slider doesn't change width
+    /// under the pointer or finger when a drag leaves 0.
+    private var reset: some View {
+        let side: CGFloat = metrics.isPad ? size : 18
+        return Button { show.setStemGain(at: index, to: 0) } label: {
+            Image(systemName: "arrow.counterclockwise")
+                .font(.system(size: metrics.isPad ? 12 : 9, weight: .bold))
+                .frame(width: metrics.isPad ? 28 : side, height: side)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Neon.muted)
+        .opacity(value == 0 ? 0 : 1)
+        .disabled(value == 0)
+        .help("\(stem.name) back to 0 dB")
+        .accessibilityLabel("Reset \(stem.name) to 0 dB")
     }
 
     private func step(_ steps: Double, systemImage: String, label: String) -> some View {
         let atLimit = steps < 0 ? stem.gain <= StemRules.gainRange.lowerBound : stem.gain >= StemRules.gainRange.upperBound
         return Button { show.nudgeStemGain(at: index, by: steps) } label: {
             Image(systemName: systemImage)
-                .font(.system(size: metrics.isPad ? 13 : 10, weight: .bold))
+                .font(.system(size: 13, weight: .bold))
                 .frame(width: size, height: size)
                 .background(Neon.control, in: RoundedRectangle(cornerRadius: 4))
                 .overlay(RoundedRectangle(cornerRadius: 4).stroke(Neon.controlBorder))
@@ -214,7 +223,8 @@ struct StemLevel: View {
     }
 }
 
-/// Small header toggle (LEVELS, 0 dB ALL) in the stem strip.
+/// Small header toggle (LEVELS, 0 dB ALL) in the stem strip. Neutral on purpose: it is a view
+/// option, so it must not compete with PLAY and the cue pads.
 struct StripToggleStyle: ButtonStyle {
     let isOn: Bool
     let isPad: Bool
@@ -222,12 +232,12 @@ struct StripToggleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.mono(isPad ? 11 : 10, .semibold))
-            .foregroundStyle(isOn ? Neon.accentInk : Neon.cyan)
+            .foregroundStyle(isOn ? Neon.text : Neon.muted)
             .padding(.horizontal, isPad ? 12 : 9)
             .frame(minHeight: isPad ? 34 : 24)
-            .background(isOn ? Neon.cyan : Neon.cyan.opacity(configuration.isPressed ? 0.18 : 0.08),
+            .background(isOn || configuration.isPressed ? Neon.padHover : Neon.control,
                         in: RoundedRectangle(cornerRadius: 5))
-            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.cyan.opacity(isOn ? 1 : 0.45)))
+            .overlay(RoundedRectangle(cornerRadius: 5).stroke(isOn ? Neon.muted : Neon.controlBorder))
             .contentShape(Rectangle())
     }
 }

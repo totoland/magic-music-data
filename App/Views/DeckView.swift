@@ -97,15 +97,9 @@ struct TopRow: View {
             }
             Spacer(minLength: 8)
             if isPad {
-                Menu {
-                    Button("Audio Files…", systemImage: "folder") { ui.isImporterPresented = true }
-                    Button("From Link…", systemImage: "link") { ui.isLinkSheetPresented = true }
-                } label: {
+                ImportMenu {
                     ToolButtonLabel(title: "IMPORT", systemImage: "plus")
                 }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .menuIndicator(.hidden)
                 .foregroundStyle(Neon.muted)
                 if !show.isLocked {
                     ToolButton(title: "SETLIST", systemImage: "list.number") { ui.isSetlistPresented = true }
@@ -113,6 +107,30 @@ struct TopRow: View {
             }
             LockButton()
         }
+    }
+}
+
+/// The single way to add songs: audio files or a link (YouTube, Dropbox, Drive, direct URL).
+/// Presentation flags live in `UIState`; `RootView` owns the file importer and the link sheet.
+struct ImportMenu<MenuLabel: View>: View {
+    @Environment(UIState.self) private var ui
+    @Environment(ShowController.self) private var show
+    @ViewBuilder var label: () -> MenuLabel
+
+    var body: some View {
+        Menu {
+            Button("Audio Files…", systemImage: "folder") { ui.isImporterPresented = true }
+                .disabled(show.isImporting)
+            Button("From Link…", systemImage: "link") { ui.isLinkSheetPresented = true }
+        } label: {
+            label()
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        #if os(macOS)
+        .help("Import audio files (⌘O) or from a link (⇧⌘O): YouTube, Dropbox, Google Drive or a direct audio link")
+        #endif
     }
 }
 
@@ -342,43 +360,41 @@ struct TransportBar: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    Button { show.stop() } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 13))
-                            .frame(width: metrics.isPad ? 56 : 40, height: metrics.transportHeight)
-                            .background(Neon.control, in: RoundedRectangle(cornerRadius: 5))
-                            .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.controlBorder))
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(InstantButtonStyle())
-                    .accessibilityLabel("Stop and return to start")
-
-                    Button { show.togglePlay() } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: show.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 15))
-                            Text(show.isPlaying ? "PAUSE" : "PLAY")
-                                .font(.system(size: 12, weight: .bold))
-                        }
-                        .foregroundStyle(Color(hex: 0x12170B))
-                        .frame(minWidth: metrics.isPad ? 150 : 114, minHeight: metrics.transportHeight)
-                        .padding(.horizontal, 22)
-                        .background(Neon.accent, in: RoundedRectangle(cornerRadius: 5))
-                        .shadow(color: Neon.accent.opacity(show.isPlaying ? 0.35 : 0.12), radius: 12)
+            HStack(spacing: 8) {
+                Button { show.stop() } label: {
+                    Image(systemName: "stop.fill")
+                        .font(.system(size: 13))
+                        .frame(width: metrics.isPad ? 56 : 40, height: metrics.transportHeight)
+                        .background(Neon.control, in: RoundedRectangle(cornerRadius: 5))
+                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(Neon.controlBorder))
                         .contentShape(Rectangle())
+                }
+                .buttonStyle(InstantButtonStyle())
+                .accessibilityLabel("Stop and return to start")
+
+                Button { show.togglePlay() } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: show.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 15))
+                        Text(show.isPlaying ? "PAUSE" : "PLAY")
+                            .font(.system(size: 12, weight: .bold))
+                        if !metrics.isPad {
+                            Text("SPACE")
+                                .font(.mono(10))
+                                .foregroundStyle(Neon.accentInk.opacity(0.6))
+                        }
                     }
-                    .buttonStyle(InstantButtonStyle())
-                    .keyboardShortcut(.space, modifiers: [])
+                    .foregroundStyle(Color(hex: 0x12170B))
+                    .frame(minWidth: metrics.isPad ? 150 : 114)
+                    .frame(height: metrics.transportHeight)
+                    .padding(.horizontal, 22)
+                    .background(Neon.accent, in: RoundedRectangle(cornerRadius: 5))
+                    .shadow(color: Neon.accent.opacity(show.isPlaying ? 0.35 : 0.12), radius: 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(InstantButtonStyle())
+                .keyboardShortcut(.space, modifiers: [])
                     .accessibilityLabel(show.isPlaying ? "Pause" : "Play")
-                }
-                if !metrics.isPad {
-                    Text("SPACE / PLAY–PAUSE")
-                        .font(.mono(11))
-                        .tracking(0.9)
-                        .foregroundStyle(Color(hex: 0xA2A0B2))
-                }
             }
             ClickToggles(metrics: metrics)
             Spacer(minLength: 0)
@@ -437,7 +453,7 @@ struct ToggleChip: View {
             }
             .foregroundStyle(isOn ? Neon.accentInk : Neon.muted)
             .padding(.horizontal, 12)
-            .frame(minHeight: height)
+            .frame(height: height)
             .background(isOn ? Neon.accent : Neon.control, in: RoundedRectangle(cornerRadius: 5))
             .overlay(RoundedRectangle(cornerRadius: 5).stroke(isOn ? Neon.accent : Neon.controlBorder))
             .contentShape(Rectangle())
@@ -480,31 +496,56 @@ struct TimeReadout: View {
     @Environment(ShowController.self) private var show
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
-            if let position = show.barPosition {
-                // BAR.BEAT readout — what a band counts in, not what a clock says.
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text("BAR")
-                        .font(.system(size: 9, weight: .semibold))
-                        .tracking(1.4)
-                        .foregroundStyle(Neon.dim)
-                    Text("\(position.bar).\(position.beat)")
-                        .font(.mono(metrics.width < 620 ? 20 : 24, .semibold))
-                        .foregroundStyle(Neon.accent)
-                        .monospacedDigit()
-                }
-                .accessibilityLabel("Bar \(position.bar), beat \(position.beat)")
+        // One baseline (BAR 33.4 · 01:33.5 · −03:44 LEFT) when it fits; on narrow decks
+        // (iPad portrait) the remaining time moves under the clock instead of wrapping it.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                position
+                clock
+                remaining
             }
-            Text(TimeFormat.withTenths(show.currentTime))
-                .font(.mono(metrics.width < 620 ? 26 : (metrics.isPad ? 34 : 29), .medium))
-                .tracking(-1.5)
-                .foregroundStyle(Neon.textStrong)
-                .contentTransition(.identity)
-            Text("−\(TimeFormat.minutesSeconds(show.remaining)) LEFT")
-                .font(.mono(11))
-                .foregroundStyle(Color(hex: 0xA6A4B9))
+            VStack(alignment: .trailing, spacing: 2) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    position
+                    clock
+                }
+                remaining
+            }
         }
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var position: some View {
+        if let position = show.barPosition {
+            // BAR.BEAT readout — what a band counts in, not what a clock says.
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("BAR")
+                    .font(.mono(11))
+                    .foregroundStyle(Neon.dim)
+                Text("\(position.bar).\(position.beat)")
+                    .font(.mono(metrics.width < 620 ? 20 : 24, .semibold))
+                    .foregroundStyle(Neon.accent)
+                    .monospacedDigit()
+            }
+            .fixedSize()
+            .accessibilityLabel("Bar \(position.bar), beat \(position.beat)")
+        }
+    }
+
+    private var clock: some View {
+        Text(TimeFormat.withTenths(show.currentTime))
+            .font(.mono(metrics.width < 620 ? 26 : (metrics.isPad ? 34 : 29), .medium))
+            .tracking(-1.5)
+            .foregroundStyle(Neon.textStrong)
+            .contentTransition(.identity)
+            .fixedSize()
+    }
+
+    private var remaining: some View {
+        Text("−\(TimeFormat.minutesSeconds(show.remaining)) LEFT")
+            .font(.mono(11))
+            .foregroundStyle(Color(hex: 0xA6A4B9))
+            .fixedSize()
     }
 }
 
@@ -569,27 +610,19 @@ struct EmptyLibrary: View {
             Text("NO BACKING TRACKS YET")
                 .font(.system(size: 22, weight: .heavy))
                 .tracking(-0.5)
-            Text("Import one audio file per song (WAV, AIFF, M4A, MP3).\nFiles are copied into the app so the show runs fully offline.")
+            Text("Import one audio file or link per song (WAV, AIFF, M4A, MP3).\nFiles are copied into the app so the show runs fully offline.")
                 .multilineTextAlignment(.center)
                 .font(.system(size: 13))
                 .foregroundStyle(Neon.muted)
-            Button { ui.isImporterPresented = true } label: {
-                Label(show.isImporting ? "IMPORTING…" : "IMPORT AUDIO", systemImage: "plus")
+            ImportMenu {
+                Label(show.isImporting ? "IMPORTING…" : "IMPORT", systemImage: "plus")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Neon.accentInk)
                     .padding(.horizontal, 22)
                     .frame(minHeight: 48)
                     .background(Neon.accent, in: RoundedRectangle(cornerRadius: 6))
             }
-            .buttonStyle(.plain)
-            .disabled(show.isImporting)
-            Button { ui.isLinkSheetPresented = true } label: {
-                Label("IMPORT FROM LINK", systemImage: "link")
-                    .font(.system(size: 12, weight: .semibold))
-                    .tracking(0.8)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(Neon.cyan)
+            .fixedSize()
             #if os(macOS)
             Text("or drop files onto the window").font(.system(size: 11)).foregroundStyle(Neon.dim)
             #endif

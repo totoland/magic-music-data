@@ -57,8 +57,8 @@ build/seed-demo ~/Library/Containers/com.totoland.magicmusic/Data/Library/Applic
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
-| Import audio | `⌘O` or drop files | IMPORT → Audio Files… |
-| Import from link | `⇧⌘O` or the link button by IMPORT AUDIO | IMPORT → From Link… |
+| Import audio | `⌘O`, IMPORT → Audio Files…, or drop files | IMPORT → Audio Files… |
+| Import from link | `⇧⌘O` or IMPORT → From Link… | IMPORT → From Link… |
 | Auto BPM + bars | `⌘B` (edit mode) | AUTO BPM (edit mode) |
 | Add cue (snaps to bar; when zoomed only if the playhead is within ~12 pt of a bar line) | `⌘K` (edit mode) | ADD CUE (edit mode) |
 | Zoom waveform in / out / fit | `⌘=` / `⌘−` / `⌘0`, trackpad pinch, `⌘`/`⌥`+scroll | − / + / FIT, pinch |
@@ -120,7 +120,7 @@ Listen to AI-separated stems through a real PA before a show — artifacts are m
 
 ## Import from a link
 
-Paste a link into **Import from Link** (`⇧⌘O` on Mac, IMPORT → From Link… on iPad). The audio
+Paste a link into **Import from Link** (IMPORT → From Link…, or `⇧⌘O` on Mac). The audio
 is downloaded, copied into the library like a normal import (then waveform + Auto BPM), so the
 show stays offline. Allowed under Stage Lock; it never cuts the song that's playing.
 

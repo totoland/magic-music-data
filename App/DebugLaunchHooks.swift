@@ -3,16 +3,16 @@ import Foundation
 import NeonCueKit
 
 /// DEBUG-only launch arguments for headless checks (simctl / CI screenshots), e.g.
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugCountInPlay YES -debugMetronome YES
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugOutputSheet YES
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugZoom 8 -debugZoomAt 52
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugToggleStem 2
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugSplitStems YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugEditMode YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugCountInPlay YES -debugMetronome YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugOutputSheet YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugZoom 8 -debugZoomAt 52
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugToggleStem 2
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugEditMode YES -debugSplitStems YES
 ///   MIXZA.app/Contents/MacOS/MIXZA -debugFetchLink <url>   (download only, prints, then quits)
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugLinkSheet YES
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugStemLevels YES -debugStemGain 3
-///   xcrun simctl launch <udid> com.magicmusic.neoncue -debugEditMode YES -debugFullMix YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugLinkSheet YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugStemLevels YES -debugStemGain 3
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugEditMode YES -debugFullMix YES
 /// Never compiled into release builds.
 @MainActor
 enum DebugLaunchHooks {

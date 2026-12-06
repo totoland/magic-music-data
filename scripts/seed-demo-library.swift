@@ -4,7 +4,7 @@
 //   swiftc -O scripts/seed-demo-library.swift -o build/seed-demo && build/seed-demo <library-root>
 //
 // <library-root> is the app's "Application Support/NeonCue" folder. For the sandboxed Mac app:
-//   ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Application Support/NeonCue
+//   ~/Library/Containers/com.totoland.magicmusic/Data/Library/Application Support/NeonCue
 // Quit the app first; this overwrites library.json.
 
 import AVFoundation

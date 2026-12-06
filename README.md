@@ -43,7 +43,7 @@ For a real iPad, set your Development Team in Signing & Capabilities.
 ```bash
 swiftc -O scripts/seed-demo-library.swift -o build/seed-demo
 # Mac (sandboxed app; quit it first):
-build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Application\ Support/NeonCue
+build/seed-demo ~/Library/Containers/com.totoland.magicmusic/Data/Library/Application\ Support/NeonCue
 ```
 
 ## Controls

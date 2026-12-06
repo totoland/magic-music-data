@@ -29,7 +29,7 @@ Demo library (4 synthesized songs with cues/BPM). The Mac app is sandboxed, so s
 
 ```bash
 swiftc -O scripts/seed-demo-library.swift -o build/seed-demo
-build/seed-demo ~/Library/Containers/com.magicmusic.neoncue/Data/Library/Application\ Support/NeonCue
+build/seed-demo ~/Library/Containers/com.totoland.magicmusic/Data/Library/Application\ Support/NeonCue
 ```
 
 Click-routing check on a real audio interface (macOS only; prints automated checks, then a 16 s listening test):

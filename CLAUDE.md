@@ -50,6 +50,8 @@ YouTube import (Mac only; ~124 MB yt-dlp folder build in gitignored `Vendor/`; w
 scripts/fetch-yt-dlp.sh            # latest, SHA-256 checked; or pass a version, e.g. 2026.11.23
 ```
 
+Only Debug bundles it. Release sets `BUNDLE_YTDLP=NO`, so App Store archives never carry yt-dlp; pass `BUNDLE_YTDLP=YES` for a Developer ID build. Store checklist and archive commands: `docs/app-store.md`. A new required-reason API (file timestamps, disk space, boot time, UserDefaults) must be declared in `App/PrivacyInfo.xcprivacy`.
+
 DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
 
 ## Architecture

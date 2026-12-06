@@ -7,33 +7,39 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05033004762485211A95870A /* Settings.bundle in Resources */ = {isa = PBXBuildFile; fileRef = D9738E0916CE2AFCB6589A66 /* Settings.bundle */; platformFilters = (ios, ); };
 		1D2E2ECDD94762D828CA3677 /* TimelineAndCues.swift in Sources */ = {isa = PBXBuildFile; fileRef = D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */; };
 		226C8EC47481D012319F150C /* SetlistViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 950AD917322AC9DA67D2CA97 /* SetlistViews.swift */; };
 		2BACDCC23AF8854454986FD6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */; };
 		3123067AD5F67F9542C5F22A /* NeonCueApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249AF2A2C886B0131193A405 /* NeonCueApp.swift */; };
 		3EBF43D5FAC49E48031FA215 /* DebugLaunchHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */; };
 		5DB4F2C9BF67F0FACB379037 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 089E59A86F2BBB66EE1CFC1E /* RootView.swift */; };
+		6DF6B857B9F765B506234858 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 70933F27A673F1FCB7A72E4F /* PrivacyInfo.xcprivacy */; };
 		6F52D63344005B2470AD81FD /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */; };
 		80A4203FF6A94C94EB34A49A /* LinkImportSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57101FD7F8B5A8B919C45E54 /* LinkImportSheet.swift */; };
 		A83674624C7494A39B53A37A /* StemViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */; };
 		B6150194AF137357B52A9DBE /* DeckView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */; };
+		E913EC46E67C90ED2D2D66AB /* Credits.html in Resources */ = {isa = PBXBuildFile; fileRef = 0AFA0AFBCFF1BEEF30BBABAE /* Credits.html */; platformFilters = (macos, ); };
 		F0544DD0571D6418B931BC2B /* OutputSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = D59874B9053BD1828A79D6E4 /* OutputSettings.swift */; };
 		F7597224B62887EE82715582 /* NeonCueKit in Frameworks */ = {isa = PBXBuildFile; productRef = F9ECE59AD583FB1DA467BEE8 /* NeonCueKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		089E59A86F2BBB66EE1CFC1E /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		0AFA0AFBCFF1BEEF30BBABAE /* Credits.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = Credits.html; sourceTree = "<group>"; };
 		154CC3DE613F5979F266A388 /* NeonCue.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = NeonCue.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		249AF2A2C886B0131193A405 /* NeonCueApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeonCueApp.swift; sourceTree = "<group>"; };
 		4B1E0ACCF4C2878CF0B8E2C9 /* StemViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StemViews.swift; sourceTree = "<group>"; };
 		57101FD7F8B5A8B919C45E54 /* LinkImportSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkImportSheet.swift; sourceTree = "<group>"; };
 		60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugLaunchHooks.swift; sourceTree = "<group>"; };
 		66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		70933F27A673F1FCB7A72E4F /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		899447247AFDA200D3F21036 /* NeonCueKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = NeonCueKit; path = Packages/NeonCueKit; sourceTree = SOURCE_ROOT; };
 		950AD917322AC9DA67D2CA97 /* SetlistViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetlistViews.swift; sourceTree = "<group>"; };
 		BAF67DC5DFF5A9D4583A8DD7 /* DeckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeckView.swift; sourceTree = "<group>"; };
 		D12EC01894FC43B4F11E2BFD /* TimelineAndCues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineAndCues.swift; sourceTree = "<group>"; };
 		D59874B9053BD1828A79D6E4 /* OutputSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OutputSettings.swift; sourceTree = "<group>"; };
+		D9738E0916CE2AFCB6589A66 /* Settings.bundle */ = {isa = PBXFileReference; lastKnownFileType = wrapper.cfbundle; path = Settings.bundle; sourceTree = "<group>"; };
 		D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -61,8 +67,11 @@
 			isa = PBXGroup;
 			children = (
 				D9C76C8E39B8B6254A70F1BF /* Assets.xcassets */,
+				0AFA0AFBCFF1BEEF30BBABAE /* Credits.html */,
 				60DFEEEB108E98E8C1FF1279 /* DebugLaunchHooks.swift */,
 				249AF2A2C886B0131193A405 /* NeonCueApp.swift */,
+				70933F27A673F1FCB7A72E4F /* PrivacyInfo.xcprivacy */,
+				D9738E0916CE2AFCB6589A66 /* Settings.bundle */,
 				66D9B0B5B5CABDF3DBFA0291 /* Theme.swift */,
 				5C8FB1E4A9E9197B8B7D336F /* Views */,
 			);
@@ -167,6 +176,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				2BACDCC23AF8854454986FD6 /* Assets.xcassets in Resources */,
+				E913EC46E67C90ED2D2D66AB /* Credits.html in Resources */,
+				6DF6B857B9F765B506234858 /* PrivacyInfo.xcprivacy in Resources */,
+				05033004762485211A95870A /* Settings.bundle in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -209,7 +221,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "SRC=\"$SRCROOT/Vendor/yt-dlp\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/yt-dlp\"\nSTAMP=\"$DERIVED_FILE_DIR/yt-dlp.signed\"\nif [ \"$PLATFORM_NAME\" != \"macosx\" ] || [ ! -x \"$SRC/yt-dlp_macos\" ]; then\n  [ \"$PLATFORM_NAME\" = \"macosx\" ] && echo \"note: Vendor/yt-dlp not found; building without YouTube import\"\n  rm -rf \"$DEST\" \"$STAMP\"\n  exit 0\nfi\nif [ -x \"$DEST/yt-dlp_macos\" ] && [ \"$STAMP\" -nt \"$SRC/yt-dlp_macos\" ]; then\n  exit 0\nfi\nrm -rf \"$DEST\"\nmkdir -p \"$(dirname \"$DEST\")\"\nditto \"$SRC\" \"$DEST\"\nIDENTITY=\"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\nfind \"$DEST/_internal\" -type f | while read -r f; do\n  if file -b \"$f\" | grep -q \"Mach-O\"; then\n    codesign --force --options runtime --timestamp=none --sign \"$IDENTITY\" \"$f\" || exit 1\n  fi\ndone\ncodesign --force --options runtime --timestamp=none \\\n  --entitlements \"$SRCROOT/App/yt-dlp.entitlements\" --sign \"$IDENTITY\" \"$DEST/yt-dlp_macos\"\nmkdir -p \"$DERIVED_FILE_DIR\" && touch \"$STAMP\"\n";
+			shellScript = "SRC=\"$SRCROOT/Vendor/yt-dlp\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/yt-dlp\"\nSTAMP=\"$DERIVED_FILE_DIR/yt-dlp.signed\"\nif [ \"$PLATFORM_NAME\" != \"macosx\" ] || [ \"${BUNDLE_YTDLP:-NO}\" != \"YES\" ] || [ ! -x \"$SRC/yt-dlp_macos\" ]; then\n  if [ \"$PLATFORM_NAME\" = \"macosx\" ]; then\n    if [ \"${BUNDLE_YTDLP:-NO}\" != \"YES\" ]; then\n      echo \"note: BUNDLE_YTDLP=NO ($CONFIGURATION); building without YouTube import\"\n    else\n      echo \"note: Vendor/yt-dlp not found; building without YouTube import\"\n    fi\n  fi\n  rm -rf \"$DEST\" \"$STAMP\"\n  exit 0\nfi\nif [ -x \"$DEST/yt-dlp_macos\" ] && [ \"$STAMP\" -nt \"$SRC/yt-dlp_macos\" ]; then\n  exit 0\nfi\nrm -rf \"$DEST\"\nmkdir -p \"$(dirname \"$DEST\")\"\nditto \"$SRC\" \"$DEST\"\nIDENTITY=\"${EXPANDED_CODE_SIGN_IDENTITY:--}\"\nfind \"$DEST/_internal\" -type f | while read -r f; do\n  if file -b \"$f\" | grep -q \"Mach-O\"; then\n    codesign --force --options runtime --timestamp=none --sign \"$IDENTITY\" \"$f\" || exit 1\n  fi\ndone\ncodesign --force --options runtime --timestamp=none \\\n  --entitlements \"$SRCROOT/App/yt-dlp.entitlements\" --sign \"$IDENTITY\" \"$DEST/yt-dlp_macos\"\nmkdir -p \"$DERIVED_FILE_DIR\" && touch \"$STAMP\"\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -238,11 +250,13 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				BUNDLE_YTDLP = NO;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				"DEVELOPMENT_TEAM[sdk=iphoneos*]" = RR4MYL494J;
+				"DEVELOPMENT_TEAM[sdk=macosx*]" = RR4MYL494J;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -338,6 +352,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				BUNDLE_YTDLP = YES;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = App/NeonCue.macOS.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";

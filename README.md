@@ -142,8 +142,15 @@ xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -destination 'platform=mac
 
 Re-run it when YouTube downloads start failing (yt-dlp tracks YouTube changes). **Only import audio
 you own or are licensed to use** — YouTube's terms don't allow downloading other people's videos,
-and App Store builds must be made without `Vendor/yt-dlp` (guideline 5.2.3). Prefer the original
+and App Store builds can't include yt-dlp (guideline 5.2.3): only Debug bundles it; Release leaves it
+out unless you pass `BUNDLE_YTDLP=YES` for a Developer ID build. Prefer the original
 WAV via Dropbox/Drive for the show; YouTube audio is lossy AAC.
+
+## App Store
+
+Release builds are store-ready (privacy manifest, export compliance, no yt-dlp, Demucs credits).
+Checklist, archive commands and App Review notes: [`docs/app-store.md`](docs/app-store.md).
+Privacy policy to publish: [`docs/privacy-policy.md`](docs/privacy-policy.md).
 
 ## Click routing (keep the metronome off the PA)
 

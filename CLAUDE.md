@@ -107,6 +107,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
 - Demucs `htdemucs_6s` split in two: the network is Core ML (`tools/coreml/convert_htdemucs.py`); STFT/iSTFT, chunking, blending and normalization are a Swift port of `apply_model(shifts=0, overlap=0.25)`. Keep it numerically identical: validate against PyTorch (it matched at 84–106 dB SDR per stem).
 - `CoreMLDemucsNetwork` runs **CPU only** on purpose: the GPU path was nondeterministic (~1 in 10 predictions differ). fp16/int8 variants were measured and rejected.
 - Output is written per segment (float WAV), and the residual (mix − Σ stems) is folded into OTHER.
+- `predict` runs inside `autoreleasepool`: Core ML's output buffers are autoreleased, and without a pool they lived until the split ended (5:18 song: peak 1.8 GB, growing). With it memory is flat: about 0.6 GB + ~1 MB per second of audio (5:18 → 0.93 GB peak).
 - `StemSeparating` is the seam: tests inject `FakeSeparator` / `PassThroughNetwork`.
 - The app bundles the model through a build-phase script (not a file reference) so clones without `Models/` still build.
 

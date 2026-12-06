@@ -266,15 +266,21 @@ public final class CoreMLDemucsNetwork: DemucsNetwork, @unchecked Sendable {
 
     public func predict(mix: [Float], spec: [Float]) throws -> (spec: [Float], wave: [Float]) {
         let (model, config) = try load()
-        let mixArray = try Self.multiArray(mix, shape: [1, 2, config.segmentLength])
-        let specArray = try Self.multiArray(spec, shape: [1, 4, config.bins, config.frames])
-        let input = try MLDictionaryFeatureProvider(dictionary: ["mix": mixArray, "spec": specArray])
-        let output = try model.prediction(from: input)
-        guard let specOut = output.featureValue(for: "spec_out")?.multiArrayValue,
-              let waveOut = output.featureValue(for: "wave_out")?.multiArrayValue else {
-            throw StemSeparationError.modelMismatch("outputs")
+        // Core ML hands back autoreleased output buffers (tens of MB per segment). The split runs
+        // on a background task with no run loop draining a pool, so without this every segment's
+        // outputs live until the whole song is done: memory grew with song length (0.9 → 1.8 GB
+        // on a 5:18 song).
+        return try autoreleasepool {
+            let mixArray = try Self.multiArray(mix, shape: [1, 2, config.segmentLength])
+            let specArray = try Self.multiArray(spec, shape: [1, 4, config.bins, config.frames])
+            let input = try MLDictionaryFeatureProvider(dictionary: ["mix": mixArray, "spec": specArray])
+            let output = try model.prediction(from: input)
+            guard let specOut = output.featureValue(for: "spec_out")?.multiArrayValue,
+                  let waveOut = output.featureValue(for: "wave_out")?.multiArrayValue else {
+                throw StemSeparationError.modelMismatch("outputs")
+            }
+            return (Self.floats(specOut), Self.floats(waveOut))
         }
-        return (Self.floats(specOut), Self.floats(waveOut))
     }
 
     private static func multiArray(_ values: [Float], shape: [Int]) throws -> MLMultiArray {

@@ -29,6 +29,28 @@ struct RootView: View {
             .sheet(isPresented: $ui.isSetlistPresented) { SetlistSheet() }
             .sheet(isPresented: $ui.isOutputSheetPresented) { OutputSettingsSheet() }
             .sheet(isPresented: $ui.isLinkSheetPresented) { LinkImportSheet() }
+            .fileExporter(isPresented: $ui.isMixExporterPresented,
+                          document: ui.exportedMix,
+                          contentType: .mpeg4Audio,
+                          defaultFilename: ui.exportedMix?.file.lastPathComponent) { result in
+                guard let mix = ui.exportedMix else { return }
+                ui.exportedMix = nil
+                switch result {
+                case .success(let url): show.discardExport(mix.file, savedAs: url.lastPathComponent)
+                case .failure: show.discardExport(mix.file, savedAs: nil)
+                }
+            }
+            // The document-based exporter has no cancel callback: if the panel closed and the
+            // completion didn't claim the mix shortly after, the save was cancelled.
+            .onChange(of: ui.isMixExporterPresented) { _, presented in
+                guard !presented, let mix = ui.exportedMix else { return }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard ui.exportedMix?.file == mix.file else { return }
+                    ui.exportedMix = nil
+                    show.discardExport(mix.file, savedAs: nil)
+                }
+            }
             // "Open in…" / Share from Files, Mail, AirDrop (iPad) or Finder's Open With (Mac).
             .onOpenURL { url in
                 guard url.isFileURL else { return }
@@ -169,5 +191,21 @@ struct SongPicker: View {
     private var currentLabel: String {
         guard let index = show.library.songs.firstIndex(where: { $0.id == show.currentSongID }) else { return "NO SONGS" }
         return String(format: "%02d / %@", index + 1, show.library.songs[index].title.uppercased())
+    }
+}
+
+/// A rendered mix (temp .m4a from `ShowController.renderMixForExport()`) handed to the save panel.
+struct ExportedMix: FileDocument {
+    static let readableContentTypes: [UTType] = [.mpeg4Audio]
+    let file: URL
+
+    init(file: URL) { self.file = file }
+
+    init(configuration: ReadConfiguration) throws {
+        throw CocoaError(.featureUnsupported)
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        try FileWrapper(url: file, options: .immediate)
     }
 }

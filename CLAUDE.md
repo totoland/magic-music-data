@@ -80,6 +80,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - FULL MIX must never delete stems (users A/B with it); only `deleteStems()` does, behind a confirmation.
   - A missing stem file falls back to the full mix.
   - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
+- **Mix export** (`renderMixForExport`, `MixExport.swift`): renders what plays now (stems with mutes + levels, else the full mix) offline with the same player → EQ `globalGain` → mixer graph, then encodes AAC. Read-only, so allowed under lock; refused while playing or splitting, and play is refused while it renders. Output rate is clamped to 44.1–48 kHz (AAC refuses 256 kbit/s at 22.05 kHz). A peak over full scale turns the whole file down instead of clipping. The app saves it with `fileExporter` (Mac needs `user-selected.read-write`) and `discardExport` deletes the temp folder.
 - **Import from link** (`importFromLink`) is append-only like file import: allowed under lock and while playing; the new song is loaded only when nothing plays.
 
 ### Audio engine (`PlaybackEngine.swift`)

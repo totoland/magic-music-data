@@ -77,6 +77,7 @@ struct StemStrip: View {
                 .buttonStyle(StripToggleStyle(isOn: ui.showsStemLevels, isPad: metrics.isPad))
                 .accessibilityValue(ui.showsStemLevels ? "Shown" : "Hidden")
                 .help("Show or hide a level control under each stem: cut to −24 dB or boost up to +6 dB, live")
+                ExportMixButton(isPad: metrics.isPad)
             }
         }
     }
@@ -418,5 +419,36 @@ struct StemsModeSwitch: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// EXPORT: saves what the stems play now (mutes + levels) as one M4A. While it renders the
+/// button shows progress and cancels. Disabled while playing (the controller refuses too).
+struct ExportMixButton: View {
+    let isPad: Bool
+    @Environment(ShowController.self) private var show
+    @Environment(UIState.self) private var ui
+
+    var body: some View {
+        if let progress = show.exportProgress {
+            Button { show.cancelExport() } label: {
+                Label("\(Int(progress * 100))%", systemImage: "xmark")
+                    .monospacedDigit()
+            }
+            .buttonStyle(StripToggleStyle(isOn: true, isPad: isPad))
+            .help("Cancel the export")
+            .accessibilityLabel("Cancel export, \(Int(progress * 100)) percent")
+        } else {
+            Button { ui.exportMix(show) } label: {
+                Label("EXPORT", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(StripToggleStyle(isOn: false, isPad: isPad))
+            .disabled(show.isPlaying || show.splitProgress != nil)
+            #if os(macOS)
+            .help("Save this mix as M4A (⌘E): the stems that are on, at their levels. Stop playback first")
+            #else
+            .help("Save this mix as M4A: the stems that are on, at their levels. Stop playback first")
+            #endif
+        }
     }
 }

@@ -80,6 +80,19 @@ final class UIState {
     var renamingCue: Cue?
     var renameText = ""
 
+    /// A rendered mix waiting for the save panel (Mac) / Files picker (iPad).
+    var exportedMix: ExportedMix?
+    var isMixExporterPresented = false
+
+    /// EXPORT: renders the current song as it plays now, then asks where to save it.
+    func exportMix(_ show: ShowController) {
+        Task {
+            guard let file = await show.renderMixForExport() else { return }
+            exportedMix = ExportedMix(file: file)
+            isMixExporterPresented = true
+        }
+    }
+
     /// Waveform zoom/pan (view-only, allowed under Stage Lock). Resets to "fit" per song.
     var timeline = TimelineViewport()
     var timelineSongID: UUID?
@@ -112,6 +125,10 @@ struct ShowCommands: Commands {
                 .keyboardShortcut("o")
             Button("Import from Link…") { ui.isLinkSheetPresented = true }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+            Divider()
+            Button("Export Mix as M4A…") { ui.exportMix(show) }
+                .keyboardShortcut("e")
+                .disabled(show.currentSong == nil || show.isPlaying || show.exportProgress != nil)
         }
         CommandMenu("Show") {
             Button(show.isLocked ? "Unlock (Edit Mode)" : "Stage Lock") { show.toggleLock() }

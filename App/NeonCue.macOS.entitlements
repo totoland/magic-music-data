@@ -4,7 +4,8 @@
 <dict>
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
-	<key>com.apple.security.files.user-selected.read-only</key>
+	<!-- Import (open panel) and Export Mix (save panel). -->
+	<key>com.apple.security.files.user-selected.read-write</key>
 	<true/>
 	<!-- Import from link (Dropbox, Google Drive, direct files, YouTube via the bundled yt-dlp). -->
 	<key>com.apple.security.network.client</key>

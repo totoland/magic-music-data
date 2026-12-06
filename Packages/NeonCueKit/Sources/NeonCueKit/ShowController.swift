@@ -441,7 +441,7 @@ public final class ShowController {
         guard guardEditable(), let song = currentSong else { return }
         guard let separator = stemSeparator else { status = "AI STEM MODEL NOT INSTALLED"; return }
         guard !isPlaying else { status = "STOP PLAYBACK TO SPLIT STEMS"; return }
-        guard splitProgress == nil, !isImporting else { return }
+        guard splitProgress == nil, exportProgress == nil, !isImporting else { return }
 
         let input = store.audioURL(for: song)
         let folder = FileManager.default.temporaryDirectory.appending(path: "NeonCue-Split-\(UUID().uuidString)")
@@ -478,10 +478,75 @@ public final class ShowController {
         status = "AI SPLIT / \(title.uppercased()) / \(Int(fraction * 100))%"
     }
 
-    /// Playback start is refused while an AI split runs.
+    /// Playback start is refused while an AI split or a mix export runs (both use the CPU hard).
     private func guardNotSplitting() -> Bool {
         if splitProgress != nil { status = "AI SPLIT RUNNING / CANCEL TO PLAY" }
-        return splitProgress == nil
+        if exportProgress != nil { status = "EXPORTING MIX / WAIT OR CANCEL TO PLAY" }
+        return splitProgress == nil && exportProgress == nil
+    }
+
+    // MARK: - Mix export (stopped; allowed under Stage Lock — it changes nothing in the show)
+
+    /// 0…1 while a mix export renders, else nil. Playback can't start meanwhile.
+    public private(set) var exportProgress: Double?
+    @ObservationIgnored private var exportTask: Task<MixExport.Result, Error>?
+
+    /// Renders the current song as it plays now (stems with their mutes and levels, or the full
+    /// mix) to an M4A in a temp folder, named by `MixExport.suggestedName(for:)`. Returns the
+    /// file for the app to save (the caller deletes it with `discardExport(_:)`), or nil.
+    public func renderMixForExport() async -> URL? {
+        guard let song = currentSong else { return nil }
+        guard !isPlaying else { status = "STOP PLAYBACK TO EXPORT"; return nil }
+        guard splitProgress == nil else { status = "AI SPLIT RUNNING / WAIT OR CANCEL"; return nil }
+        guard exportProgress == nil, !isImporting else { return nil }
+
+        let tracks = MixExport.tracks(for: song, store: store)
+        let folder = FileManager.default.temporaryDirectory.appending(path: "NeonCue-Mix-\(UUID().uuidString)")
+        let output = folder.appending(path: MixExport.suggestedName(for: song) + ".m4a")
+        exportProgress = 0
+        status = "EXPORTING \(song.title.uppercased()) / 0%"
+        let task = Task.detached(priority: .userInitiated) { [weak self] in
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try MixExport.render(tracks, to: output) { fraction in
+                Task { @MainActor in self?.reportExportProgress(fraction, title: song.title) }
+            }
+        }
+        exportTask = task
+        defer {
+            exportTask = nil
+            exportProgress = nil
+        }
+        do {
+            let result = try await task.value
+            let trimmed = result.reductionDB > 0.05 ? String(format: " / TURNED DOWN %.1f dB TO AVOID CLIPPING", result.reductionDB) : ""
+            status = "MIX READY / CHOOSE WHERE TO SAVE\(trimmed)"
+            return output
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            if error is CancellationError {
+                status = "EXPORT CANCELLED"
+            } else {
+                status = "EXPORT FAILED / \(error.localizedDescription.uppercased())"
+            }
+            return nil
+        }
+    }
+
+    public func cancelExport() {
+        exportTask?.cancel()
+    }
+
+    /// Deletes a rendered mix's temp folder once the app has saved (or abandoned) it.
+    /// `savedAs`: the saved file's name for the status line; nil = the save was cancelled.
+    public func discardExport(_ file: URL, savedAs name: String?) {
+        try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+        status = name.map { "EXPORTED / \($0.uppercased())" } ?? "EXPORT NOT SAVED"
+    }
+
+    private func reportExportProgress(_ fraction: Double, title: String) {
+        guard exportProgress != nil, exportTask?.isCancelled == false else { return }
+        exportProgress = fraction
+        status = "EXPORTING \(title.uppercased()) / \(Int(fraction * 100))%"
     }
 
     /// Deletes the stems for good (edit mode, stopped): files, mutes and levels. The UI asks

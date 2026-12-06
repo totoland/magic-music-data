@@ -53,6 +53,7 @@ build/seed-demo ~/Library/Containers/com.totoland.magicmusic/Data/Library/Applic
 | Jump to cue + play | `1`–`9` | tap pad (fires on touch-down) |
 | Play / pause | `Space` | PLAY |
 | Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
+| Export mix as M4A | `⌘E` or EXPORT (stem strip) | EXPORT (stem strip) → Files |
 | Stem level (−24 … +6 dB) | `⇧Q`…`⇧I` +1 dB, `⌥Q`…`⌥I` −1 dB (LEVELS can stay hidden); or LEVELS → slider, ↺ = 0 dB | LEVELS → slider or − / +, ↺ = 0 dB |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
@@ -115,6 +116,13 @@ it, without opening LEVELS. Works live and under Stage Lock; saved per song. Boo
 **Reading the pads:** a stem that is on is plain; a muted one turns magenta, so the exception is
 what stands out. A level other than 0 dB stays on the pad even with LEVELS hidden (boost in the
 accent color). Cue pads carry the accent number and fill the row.
+
+**Export the mix:** **EXPORT** (stem strip header, Mac `⌘E` / File → Export Mix as M4A…) saves what
+the stems play right now, mutes and levels included, as one M4A (AAC 256 kbit/s, 44.1–48 kHz):
+mute VOCALS and you get a minus-one track for rehearsal or the band. The file is named after what
+was left out (`Night Runner (no VOCALS).m4a`). If boosted stems would clip, the whole file is
+turned down just enough (the status line says by how much). A song on FULL MIX exports the full
+mix. Needs playback stopped; works under Stage Lock. No MP3: Apple ships no MP3 encoder.
 
 Listen to AI-separated stems through a real PA before a show — artifacts are more audible there.
 

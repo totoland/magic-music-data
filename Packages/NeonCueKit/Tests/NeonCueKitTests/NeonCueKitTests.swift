@@ -1398,3 +1398,150 @@ struct FakeLinkDownloader: AudioLinkDownloading {
         #expect(show.linkImportProgress == nil)
     }
 }
+
+// MARK: - Mix export
+
+/// Stereo sine WAV (float) at `rate`.
+func makeSine(at url: URL, amplitude: Float, seconds: Double = 1, rate: Double = 44_100, frequency: Float = 440) throws {
+    try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let format = AVAudioFormat(standardFormatWithSampleRate: rate, channels: 2)!
+    let file = try AVAudioFile(forWriting: url, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+    let frames = AVAudioFrameCount(seconds * rate)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)!
+    buffer.frameLength = frames
+    for i in 0..<Int(frames) {
+        let v = amplitude * sin(Float(i) * 2 * .pi * frequency / Float(rate))
+        buffer.floatChannelData![0][i] = v
+        buffer.floatChannelData![1][i] = v
+    }
+    try file.write(from: buffer)
+}
+
+/// Peak and RMS of a decoded file, skipping the first/last 50 ms (AAC priming and fades).
+func levels(of url: URL) throws -> (peak: Float, rms: Float, duration: Double, rate: Double) {
+    let file = try AVAudioFile(forReading: url)
+    let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+    try file.read(into: buffer)
+    let rate = file.processingFormat.sampleRate
+    let skip = Int(0.05 * rate), n = Int(buffer.frameLength)
+    var peak: Float = 0, sum: Float = 0, count = 0
+    for ch in 0..<Int(buffer.format.channelCount) {
+        for i in skip..<max(skip, n - skip) {
+            let v = buffer.floatChannelData![ch][i]
+            peak = max(peak, abs(v)); sum += v * v; count += 1
+        }
+    }
+    return (peak, (sum / Float(max(count, 1))).squareRoot(), Double(file.length) / rate, rate)
+}
+
+@Suite struct MixExportTests {
+    let dir = tempRoot()
+    func out(_ name: String = "mix") -> URL { dir.appending(path: "\(name).m4a") }
+
+    @Test func mutedStemIsLeftOut() throws {
+        let a = dir.appending(path: "a.wav"), b = dir.appending(path: "b.wav")
+        try makeSine(at: a, amplitude: 0.5)
+        try makeSine(at: b, amplitude: 0.001)
+        try MixExport.render([.init(url: a, isMuted: true), .init(url: b)], to: out("muted"))
+        #expect(try levels(of: out("muted")).rms < 0.01)
+
+        let result = try MixExport.render([.init(url: a), .init(url: b)], to: out("both"))
+        let both = try levels(of: out("both"))
+        #expect(abs(both.rms - 0.5 / Float(2).squareRoot()) < 0.03)
+        #expect(abs(both.duration - 1) < 0.1)
+        #expect(result.reductionDB == 0)
+    }
+
+    @Test func gainIsAppliedLikeTheDeck() throws {
+        let a = dir.appending(path: "a.wav")
+        try makeSine(at: a, amplitude: 0.2)
+        try MixExport.render([.init(url: a, gainDB: -6)], to: out())
+        #expect(abs(try levels(of: out()).peak - 0.1) < 0.01)
+    }
+
+    @Test func boostedSumIsTurnedDownInsteadOfClipping() throws {
+        let a = dir.appending(path: "a.wav"), b = dir.appending(path: "b.wav")
+        try makeSine(at: a, amplitude: 0.8)
+        try makeSine(at: b, amplitude: 0.8)
+        let result = try MixExport.render([.init(url: a, gainDB: 6), .init(url: b)], to: out())
+        #expect(result.reductionDB > 6)        // 0.8·2 + 0.8 = 2.4 → about 7.6 dB down
+        #expect(try levels(of: out()).peak < 1.02)
+    }
+
+    @Test func mixedSampleRatesRenderAtTheHighest() throws {
+        let a = dir.appending(path: "a.wav"), b = dir.appending(path: "b.wav")
+        try makeSine(at: a, amplitude: 0.3, seconds: 2, rate: 48_000)
+        try makeSine(at: b, amplitude: 0.3, seconds: 2, rate: 44_100)
+        try MixExport.render([.init(url: a), .init(url: b)], to: out())
+        let mix = try levels(of: out())
+        #expect(mix.rate == 48_000)
+        #expect(abs(mix.duration - 2) < 0.1)
+    }
+
+    @Test func lowRateFilesAreRaisedToCDRate() throws {
+        let a = dir.appending(path: "a.wav")
+        try makeSine(at: a, amplitude: 0.3, seconds: 1, rate: 22_050)
+        try MixExport.render([.init(url: a)], to: out())
+        let mix = try levels(of: out())
+        #expect(mix.rate == 44_100)
+        #expect(abs(mix.peak - 0.3) < 0.03)
+    }
+
+    @Test func nothingAudibleAndMissingFilesFail() throws {
+        let a = dir.appending(path: "a.wav")
+        try makeSine(at: a, amplitude: 0.3)
+        #expect(throws: MixExport.Failure.nothingAudible) {
+            try MixExport.render([.init(url: a, isMuted: true)], to: out())
+        }
+        #expect(throws: MixExport.Failure.unreadable("gone.wav")) {
+            try MixExport.render([.init(url: dir.appending(path: "gone.wav"))], to: out())
+        }
+    }
+
+    @Test func suggestedNameSaysWhatWasLeftOut() {
+        var song = Song(title: "Night/Runner", fileName: "mix.wav", duration: 2)
+        #expect(MixExport.suggestedName(for: song) == "Night-Runner")
+        song.stems = [Stem(name: "VOCALS", fileName: "v.wav", isMuted: true), Stem(name: "DRUMS", fileName: "d.wav"),
+                      Stem(name: "BASS", fileName: "b.wav", isMuted: true)]
+        #expect(MixExport.suggestedName(for: song) == "Night-Runner (no VOCALS, BASS)")
+        song.stems = [Stem(name: "VOCALS", fileName: "v.wav", gainDB: -3)]
+        #expect(MixExport.suggestedName(for: song) == "Night-Runner (stem mix)")
+        song.playsFullMix = true
+        #expect(MixExport.suggestedName(for: song) == "Night-Runner")
+    }
+}
+
+@MainActor
+@Suite struct MixExportControllerTests {
+    func setup() throws -> (ShowController, FakeEngine, LibraryStore) {
+        let store = LibraryStore(root: tempRoot())
+        var song = Song(title: "Night Runner", fileName: "mix.wav", duration: 1)
+        song.stems = [Stem(name: "VOCALS", fileName: "v.wav", isMuted: true), Stem(name: "OTHER", fileName: "o.wav")]
+        try makeSine(at: store.audioURL(for: song), amplitude: 0.5)
+        for stem in song.stems! { try makeSine(at: store.audioURL(for: stem), amplitude: 0.3) }
+        try store.save(LibraryDocument(songs: [song]))
+        let engine = FakeEngine()
+        return (ShowController(engine: engine, store: store), engine, store)
+    }
+
+    @Test func exportsUnderStageLockAndCleansUp() async throws {
+        let (show, _, _) = try setup()
+        #expect(show.isLocked)
+        let file = try #require(await show.renderMixForExport())
+        #expect(file.lastPathComponent == "Night Runner (no VOCALS).m4a")
+        #expect(abs(try levels(of: file).rms - 0.3 / Float(2).squareRoot()) < 0.03)
+        #expect(show.exportProgress == nil)
+        #expect(show.status == "MIX READY / CHOOSE WHERE TO SAVE")
+
+        show.discardExport(file, savedAs: file.lastPathComponent)
+        #expect(!FileManager.default.fileExists(atPath: file.deletingLastPathComponent().path))
+        #expect(show.status == "EXPORTED / NIGHT RUNNER (NO VOCALS).M4A")
+    }
+
+    @Test func exportIsRefusedWhilePlaying() async throws {
+        let (show, _, _) = try setup()
+        show.togglePlay()
+        #expect(await show.renderMixForExport() == nil)
+        #expect(show.status == "STOP PLAYBACK TO EXPORT")
+    }
+}

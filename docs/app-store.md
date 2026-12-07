@@ -13,6 +13,8 @@ the same steps once you're happy with it.
 | Demucs (MIT) attribution | Mac: About MIXZA (`App/Credits.html`). iPad: Settings → MIXZA → Acknowledgements (`App/Settings.bundle`) |
 | Signing | iPad: team on `iphoneos`. Mac Release: Apple Development + team (Debug stays Sign to Run Locally so the Mac library's container keeps working) |
 | App icon, iPad orientations, background audio | `App/Assets.xcassets`, `project.yml`, `App/Info.plist` |
+| Mac sandbox: user-selected files read-write (import open panel, EXPORT save panel), network client (link import) | `App/NeonCue.macOS.entitlements` |
+| AI SPLIT memory stays flat (autoreleasepool per segment): about 0.6 GB + ~1 MB per second of audio | `StemSeparator.swift` |
 
 ## Pre-submission checklist
 
@@ -29,21 +31,32 @@ the same steps once you're happy with it.
 
 - [x] Privacy manifest, export compliance, no yt-dlp in Release, Demucs credits, team signing.
 - [x] iPad and Mac Release archives build.
-- [ ] `Models/HTDemucs6s.mlpackage` exists on the archiving machine, or AI SPLIT ships disabled.
+- [x] `Models/HTDemucs6s.mlpackage` exists on the archiving machine (this Mac, checked 2026-12-07);
+      without it AI SPLIT ships disabled. Check again if you archive elsewhere.
 - [ ] Version: `MARKETING_VERSION` (now `0.1.0`, e.g. `1.0.0` for launch); bump
       `CURRENT_PROJECT_VERSION` for every upload.
-- [ ] Everything committed, so the uploaded build maps to a commit.
+- [ ] Everything committed **and pushed**, so the uploaded build maps to a commit on GitHub.
 
 ### 3. Test on real hardware (TestFlight)
 
-- [ ] **Oldest supported iPad.** The minimum is iPadOS 17, which includes low-RAM iPads. AI SPLIT
-      loads a 146 MB model and may be killed for memory. If it is, hide AI SPLIT on those devices.
+- [ ] **Oldest supported iPad.** The minimum is iPadOS 17, which includes 2–3 GB iPads. AI SPLIT
+      peaks at about 0.6 GB + ~1 MB per second of audio (measured on the Mac with the same model,
+      CPU only: 2:39 song 0.77 GB, 5:18 song 0.93 GB; was 1.19 / 1.80 GB before the 2026-12-06
+      fix). Split a 10-minute song on the smallest iPad you can get. If it is killed, hide AI SPLIT
+      below 3 GB of RAM.
 - [ ] Playback continues with the screen locked (the reason for the background audio mode).
 - [ ] A call or FaceTime during playback, then resume.
 - [ ] Plug and unplug an audio interface while the app runs: the click never moves to the PA.
 - [ ] Import a large file (10 min WAV), from Files, AirDrop, and Dropbox/Drive links.
 - [ ] **Mac:** close the window and reopen it (Window menu / Dock); works on built-in speakers with
       no interface.
+- [ ] **EXPORT** saves a file: on iPad to Files (works in the simulator), on Mac through the save
+      panel (not yet tried end to end). Open the result in Music / QuickTime.
+- [ ] **Mac:** drag a stem level slider with the mouse (only keyboard and accessibility checked).
+- [ ] **iPad:** Settings → MIXZA → Acknowledgements shows the Demucs license.
+- [ ] **Mac, store-signed build:** it opens the existing library in
+      `~/Library/Containers/com.totoland.magicmusic` without a "MIXZA would like to access data from
+      other apps" prompt. (Local builds are ad-hoc signed; the store build has a different signature.)
 
 ### 4. Store listing
 
@@ -64,7 +77,8 @@ the same steps once you're happy with it.
 
 ### Highest risks
 
-1. AI SPLIT running out of memory on a low-RAM iPad: a crash during review is a rejection.
+1. AI SPLIT running out of memory on a low-RAM iPad: a crash during review is a rejection. Lower
+   since the memory fix (0.93 GB for a 5-minute song), but not yet measured on a real 2–3 GB iPad.
 2. Screenshots showing real song titles: use the demo library.
 3. An empty library when the reviewer opens the app: the review notes and a sample file.
 
@@ -92,7 +106,8 @@ import (outside the App Store), add `BUNDLE_YTDLP=YES` to the archive command.
 > The app starts with an empty library. To test: tap IMPORT → Audio Files… and pick any song
 > (or IMPORT → From Link… with a direct audio link). Then tap the cue pads 1–3 or PLAY.
 > Unlock (top right, STAGE LOCK → EDIT MODE) to add cues, detect tempo (AUTO BPM), or split the
-> song into stems with AI SPLIT. AI SPLIT runs fully on the device and takes about 15–60 seconds.
+> song into stems with AI SPLIT. AI SPLIT runs fully on the device and takes about 15–30 seconds
+> per minute of audio. Mute a stem and tap EXPORT to save that mix as an M4A file.
 >
 > Background audio is used so playback continues when the screen locks during a performance.
 > The app collects no data and has no accounts.
@@ -108,3 +123,4 @@ reviewer doesn't need their own music.
 | Background audio questioned (2.5.4) | The notes explain playback continues on a locked screen during a show |
 | Name "MIXZA" taken | Pick a fallback before submitting; the display name can differ from the store name |
 | ~200 MB download (Core ML model) | Fine for review; cellular downloads ask first |
+| Mac file access (read-write) questioned | Only files the user picks in an open or save panel; EXPORT is the reason for write access |

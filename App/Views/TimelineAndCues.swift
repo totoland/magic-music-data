@@ -641,8 +641,12 @@ struct CuePad: View {
     /// "BAR 28 · 00:52.0", or only the time when the song has no bar grid.
     private var position: String {
         let time = TimeFormat.withTenths(cue.time)
-        // Bar 0 (or less) is the pickup before bar 1: no bar number reads better than "BAR 0".
-        return bar.flatMap { $0 >= 1 ? "BAR \($0) · \(time)" : nil } ?? time
+        return barText.map { "\($0) · \(time)" } ?? time
+    }
+
+    /// "BAR 28"; nil without a grid or in the pickup before bar 1 ("BAR 0" reads as a bug).
+    private var barText: String? {
+        bar.flatMap { $0 >= 1 ? "BAR \($0)" : nil }
     }
 
     var body: some View {
@@ -685,10 +689,15 @@ struct CuePad: View {
                     .tracking(0.2)
                     .lineLimit(1)
                     .foregroundStyle(isActive ? Neon.accent : Neon.text)
-                Text(position)
-                    .font(.mono(metrics.isPad ? 12 : 11))
-                    .foregroundStyle(Neon.muted)
-                    .lineLimit(1)
+                // Six or more pads in a row leave no room for both: keep the bar (what the band
+                // counts) and drop the time rather than cut the line to "BAR 28 ·…".
+                ViewThatFits(in: .horizontal) {
+                    Text(position)
+                    Text(barText ?? TimeFormat.withTenths(cue.time))
+                }
+                .font(.mono(metrics.isPad ? 12 : 11))
+                .foregroundStyle(Neon.muted)
+                .lineLimit(1)
             }
             Spacer(minLength: 0)
         }

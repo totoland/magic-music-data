@@ -8,7 +8,7 @@ struct SetlistSidebar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Kicker(text: "Tonight’s setlist")
+            Kicker(text: "Setlist")
             Text(show.library.setlistName)
                 .font(.system(size: 19, weight: .semibold))
                 .tracking(-0.6)

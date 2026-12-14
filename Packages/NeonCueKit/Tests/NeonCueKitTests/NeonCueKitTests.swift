@@ -26,6 +26,7 @@ final class FakeEngine: PlaybackEngine {
     var loadedBatches: [[URL]] = []
     var trackMutes: [Bool] = []
     var trackGains: [Double] = []
+    var transpose = 0
     /// URLs that fail to load (simulates a missing stem file).
     var failing: Set<URL> = []
 
@@ -101,7 +102,23 @@ func makeController(songs: [Song]) throws -> (ShowController, FakeEngine) {
     @Test func addingKeepsOrderAndNamesDefaults() throws {
         let result = try CueRules.adding(to: cues, at: 15, duration: 30)
         #expect(result.cues.map(\.time) == [0, 10, 15, 20])
-        #expect(result.added.name == "CUE 4")
+        #expect(result.added.name == "CUE 3")   // named after its pad, not the cue count
+    }
+
+    @Test func autoNamesFollowPadOrderAndTypedNamesStay() throws {
+        var list = [Cue(name: "INTRO", time: 0), Cue(name: "CUE 2", time: 20)]
+        list = try CueRules.adding(to: list, at: 10, duration: 60).cues   // lands on pad 2
+        #expect(list.map(\.name) == ["INTRO", "CUE 2", "CUE 3"])
+        list = try CueRules.adding(to: list, at: 5, duration: 60).cues
+        #expect(list.map(\.name) == ["INTRO", "CUE 2", "CUE 3", "CUE 4"])
+        #expect(list.map(\.time) == [0, 5, 10, 20])
+
+        // An old library where pad 1 read "CUE 4".
+        let old = [Cue(name: "CUE 4", time: 3), Cue(name: "CUE 2", time: 34), Cue(name: "CUE 3", time: 55)]
+        #expect(CueRules.renumberingAutoNames(old).map(\.name) == ["CUE 1", "CUE 2", "CUE 3"])
+        // Only the exact auto pattern is renamed.
+        let typed = [Cue(name: "CUE IN", time: 0), Cue(name: "CUE 2 ALT", time: 1), Cue(name: "cue 9", time: 2)]
+        #expect(CueRules.renumberingAutoNames(typed).map(\.name) == ["CUE IN", "CUE 2 ALT", "cue 9"])
     }
 
     @Test func addingRejectsNearbyFullAndOutOfRange() {
@@ -1026,6 +1043,8 @@ func tempFile(_ name: String) throws -> URL {
         try await Task.sleep(for: .milliseconds(250))
         player.trackMutes = [true, false, true]
         player.trackGains = [6, -24, 0]                    // boost/cut live, no glitch in transport
+        player.transpose = 2                               // key change live: still plays and ends once
+        player.transpose = -3
         #expect(player.isPlaying)
         #expect(player.currentTime > 0.4)
 
@@ -1543,5 +1562,148 @@ func levels(of url: URL) throws -> (peak: Float, rms: Float, duration: Double, r
         show.togglePlay()
         #expect(await show.renderMixForExport() == nil)
         #expect(show.status == "STOP PLAYBACK TO EXPORT")
+    }
+}
+
+// MARK: - Key change
+
+/// Dominant frequency of a decoded file from zero crossings (middle 60 %, left channel).
+func frequency(of url: URL) throws -> Double {
+    let file = try AVAudioFile(forReading: url)
+    let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+    try file.read(into: buffer)
+    let n = Int(buffer.frameLength), a = n / 5, b = n - n / 5
+    let x = buffer.floatChannelData![0]
+    var crossings = 0
+    for i in (a + 1)..<b where (x[i - 1] < 0) != (x[i] < 0) { crossings += 1 }
+    return Double(crossings) / 2 / (Double(b - a - 1) / file.processingFormat.sampleRate)
+}
+
+@Suite struct KeyRulesTests {
+    @Test func namesMoveAndKeepTheirSpelling() {
+        #expect(KeyRules.transposed("F♯m", by: 2) == "G♯m")
+        #expect(KeyRules.transposed("F#m", by: -1) == "Fm")
+        #expect(KeyRules.transposed("E♭", by: -1) == "D")
+        #expect(KeyRules.transposed("Bb", by: 1) == "B")
+        #expect(KeyRules.transposed("Eb", by: 1) == "E")
+        #expect(KeyRules.transposed("E♭", by: 3) == "G♭")
+        #expect(KeyRules.transposed("C", by: -1) == "B")
+        #expect(KeyRules.transposed("Am", by: 3) == "Cm")
+        #expect(KeyRules.transposed("A minor", by: 12) == "A minor")
+        #expect(KeyRules.transposed("?", by: 1) == nil)
+    }
+
+    @Test func rangeAndLabels() {
+        #expect(KeyRules.clamped(9) == 6 && KeyRules.clamped(-9) == -6)
+        #expect(KeyRules.label(2) == "+2" && KeyRules.label(-3) == "\u{2212}3" && KeyRules.label(0) == "0")
+        var song = Song(title: "A", fileName: "a.wav", duration: 1, key: "F♯m")
+        #expect(song.playingKey == "F♯m")
+        song.transposeSemitones = -2
+        #expect(song.playingKey == "Em")
+        song.key = "drop D"
+        #expect(song.playingKey == "drop D \u{2212}2")
+        #expect(KeyRules.transposed("Dorian", by: 1) == nil)
+        #expect(KeyRules.transposed("Dmaj7", by: 1) == "D♯maj7")
+    }
+}
+
+@Suite struct KeyChangeControllerTests {
+    @MainActor
+    func setup() throws -> (ShowController, FakeEngine, LibraryStore) {
+        let store = LibraryStore(root: tempRoot())
+        var stemmed = Song(title: "Stemmed", fileName: "mix.wav", duration: 1, key: "F♯m")
+        stemmed.stems = [Stem(name: "VOCALS", fileName: "v.wav"), Stem(name: "DRUMS", fileName: "d.wav")]
+        let plain = Song(title: "Plain", fileName: "plain.wav", duration: 1)
+        try makeSine(at: store.audioURL(for: stemmed), amplitude: 0.3)
+        try makeSine(at: store.audioURL(for: plain), amplitude: 0.3)
+        for stem in stemmed.stems! { try makeSine(at: store.audioURL(for: stem), amplitude: 0.3) }
+        try store.save(LibraryDocument(songs: [stemmed, plain]))
+        let engine = FakeEngine()
+        return (ShowController(engine: engine, store: store), engine, store)
+    }
+
+    @Test @MainActor func keyChangeMovesStemsAndIsSavedPerSong() throws {
+        let (show, engine, store) = try setup()
+        #expect(show.isLocked && engine.transpose == 0)
+        show.nudgeTranspose(by: 1)                         // Stage Lock + stopped: allowed
+        show.nudgeTranspose(by: 1)
+        #expect(engine.transpose == 2)
+        #expect(engine.loadedBatches.last?.count == 2)     // the stems play, shifted together
+        #expect(show.status == "KEY +2 / G♯m")
+        #expect(try store.load().songs[0].transposeSemitones == 2)
+
+        show.setTranspose(20)
+        #expect(engine.transpose == KeyRules.range.upperBound)
+
+        let plain = show.library.songs[1].id
+        show.select(songID: plain)                         // another song: its own key
+        #expect(engine.transpose == 0)
+        show.select(songID: show.library.songs[0].id)
+        #expect(engine.transpose == 6)
+
+        show.setTranspose(0)
+        #expect(show.status == "KEY 0 / ORIGINAL / F♯m")
+        #expect(try store.load().songs[0].transposeSemitones == nil)
+
+        let reopened = FakeEngine()                        // relaunch keeps the key
+        show.setTranspose(-3)
+        _ = ShowController(engine: reopened, store: store)
+        #expect(reopened.transpose == -3)
+    }
+
+    @Test @MainActor func stageLockBlocksKeyChangeOnlyWhilePlaying() throws {
+        let (show, engine, _) = try setup()
+        show.togglePlay()
+        show.nudgeTranspose(by: 1)
+        #expect(engine.transpose == 0)
+        #expect(show.status == "KEY LOCKED WHILE PLAYING / PAUSE OR UNLOCK")
+        show.toggleLock()                                  // edit mode: audition while playing
+        show.nudgeTranspose(by: -1)
+        #expect(engine.transpose == -1)
+        #expect(engine.isPlaying)
+    }
+
+    @Test @MainActor func exportCarriesTheKeyChange() async throws {
+        let (show, _, _) = try setup()
+        show.setTranspose(2)
+        let file = try #require(await show.renderMixForExport())
+        #expect(file.lastPathComponent == "Stemmed (key +2).m4a")
+        #expect(abs(try frequency(of: file) - 493.9) < 3)   // 440 Hz, two semitones up
+        show.discardExport(file, savedAs: file.lastPathComponent)
+    }
+}
+
+@Suite struct KeyChangeRenderTests {
+    @Test func renderShiftsPitchNotLength() throws {
+        let dir = tempRoot()
+        let a = dir.appending(path: "a.wav")
+        try makeSine(at: a, amplitude: 0.3, seconds: 2)
+        for (semitones, hz) in [(0, 440.0), (-3, 370.0), (5, 587.3)] {
+            let out = dir.appending(path: "k\(semitones).m4a")
+            try MixExport.render([.init(url: a)], transpose: semitones, to: out)
+            #expect(abs(try frequency(of: out) - hz) < 3, "transpose \(semitones)")
+            #expect(abs(try levels(of: out).duration - 2) < 0.1)
+        }
+    }
+}
+
+// MARK: - Status line
+
+@Suite struct StatusTextTests {
+    @Test func transportEchoesAreHiddenProblemsStayConfirmationsFade() {
+        for routine in ["READY", "INTRO SELECTED / READY", "STOPPED / INTRO READY", "PLAYING / TIMELINE ACTIVE",
+                        "PAUSED / POSITION HELD", "VERSE / JUMP + PLAY", "COUNT-IN / 4 BEATS → PLAY",
+                        "SONG ENDED / JUST MONEY READY", ""] {
+            #expect(StatusText.kind(of: routine) == .routine, "\(routine)")
+        }
+        for sticky in ["AI SPLIT / SONG / 40%", "IMPORTING 2 FILE(S)…", "EXPORT FAILED / X", "FILE MISSING / RE-IMPORT X",
+                       "STEMS MISSING / PLAYING FULL MIX", "AUDIO INTERRUPTED / PRESS PLAY TO RESUME",
+                       "MIX READY / CHOOSE WHERE TO SAVE", "PAUSED / CLICK OUTPUTS UNAVAILABLE"] {
+            #expect(StatusText.kind(of: sticky) == .sticky, "\(sticky)")
+        }
+        for transient in ["VOCALS MUTED", "VOCALS +3 dB", "CUE 3 ADDED / 00:10.0", "STAGE LOCK / UNLOCK TO EDIT",
+                          "EXPORTED / NIGHT RUNNER.M4A", "SET COMPLETE"] {
+            #expect(StatusText.kind(of: transient) == .transient, "\(transient)")
+        }
     }
 }

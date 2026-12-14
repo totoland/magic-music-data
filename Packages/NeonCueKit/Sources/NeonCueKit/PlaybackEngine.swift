@@ -31,6 +31,9 @@ public protocol PlaybackEngine: AnyObject {
     var trackMutes: [Bool] { get set }
     /// Per-track level in dB (cut or boost), same order as `load(urls:)`. Live control.
     var trackGains: [Double] { get set }
+    /// Key change in semitones for everything the song plays (full mix or all stems together).
+    /// Live control; tempo is unchanged.
+    var transpose: Int { get set }
     /// Starts playback; with `countIn` the click plan's count-in plays first.
     func play(countIn: Bool) throws
     func pause()
@@ -73,6 +76,10 @@ public final class AudioEnginePlayer: PlaybackEngine {
     private var nodes: [AVAudioPlayerNode] = []
     /// One gain stage per player (same order), between the player and the main mixer.
     private var gainStages: [AVAudioUnitEQ] = []
+    /// Every track's gain stage feeds this bus, then one pitch shifter, then the main mixer:
+    /// stems are shifted as one sum, so they stay phase-coherent and cost one unit of CPU.
+    private let songBus = AVAudioMixerNode()
+    private let pitchStage = AVAudioUnitTimePitch()
     private let clickNode = AVAudioPlayerNode()
     private let clickFormat = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1)!
     private lazy var accentClick = ClickSound.buffer(format: clickFormat, frequency: 1_760, gain: 0.9)
@@ -127,7 +134,19 @@ public final class AudioEnginePlayer: PlaybackEngine {
         }
     }
 
+    /// Bypassed at 0 so the original key plays untouched. TimePitch measured at 0 ms latency
+    /// (offline, 48 kHz), so clicks and the playhead stay aligned when the key changes.
+    public var transpose = 0 {
+        didSet {
+            pitchStage.pitch = Float(transpose * 100)
+            pitchStage.bypass = transpose == 0
+        }
+    }
+
     public init() {
+        engine.attach(songBus)
+        engine.attach(pitchStage)
+        pitchStage.bypass = true
         clickEngine.attach(clickNode)
         clickEngine.connect(clickNode, to: clickEngine.mainMixerNode, format: clickFormat)
         clickNode.volume = clickPlan.volume
@@ -185,6 +204,7 @@ public final class AudioEnginePlayer: PlaybackEngine {
             Double(newFiles[a].length) / newFiles[a].processingFormat.sampleRate
                 < Double(newFiles[b].length) / newFiles[b].processingFormat.sampleRate
         } ?? 0
+        connectSongBus(format: newFiles[reference].processingFormat)
         for newFile in newFiles {
             let player = AVAudioPlayerNode()
             let stage = Self.makeGainStage()
@@ -227,7 +247,16 @@ public final class AudioEnginePlayer: PlaybackEngine {
 
     private func connect(_ player: AVAudioPlayerNode, through stage: AVAudioUnitEQ, format: AVAudioFormat) {
         engine.connect(player, to: stage, format: format)
-        engine.connect(stage, to: engine.mainMixerNode, format: format)
+        engine.connect(stage, to: songBus, fromBus: 0, toBus: songBus.nextAvailableInputBus, format: format)
+    }
+
+    /// songBus → pitch → main mixer, stereo at the song's rate (the bus mixes and resamples).
+    private func connectSongBus(format: AVAudioFormat) {
+        let stereo = AVAudioFormat(standardFormatWithSampleRate: format.sampleRate, channels: 2)!
+        engine.disconnectNodeOutput(songBus)
+        engine.disconnectNodeOutput(pitchStage)
+        engine.connect(songBus, to: pitchStage, format: stereo)
+        engine.connect(pitchStage, to: engine.mainMixerNode, format: stereo)
     }
 
     public func play(countIn: Bool) throws {
@@ -469,6 +498,7 @@ public final class AudioEnginePlayer: PlaybackEngine {
         // change notification, so ignore echoes for a moment.
         let wasPlaying = isPlaying
         guard Date().timeIntervalSince(lastOutputApply) > 1 || wasPlaying else { return }
+        if let file { connectSongBus(format: file.processingFormat) }
         for ((player, stage), trackFile) in zip(zip(nodes, gainStages), files) {
             engine.disconnectNodeOutput(player)
             engine.disconnectNodeOutput(stage)

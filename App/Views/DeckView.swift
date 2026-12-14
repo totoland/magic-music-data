@@ -88,13 +88,6 @@ struct TopRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            HStack(spacing: 8) {
-                LED()
-                Text(isPad ? "PERFORMANCE MODE" : "LIVE CONTROL DESK")
-                    .font(.system(size: 11))
-                    .tracking(1.7)
-                    .foregroundStyle(Neon.muted)
-            }
             Spacer(minLength: 8)
             if isPad {
                 ImportMenu {
@@ -201,7 +194,7 @@ struct SongHeader: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 18) {
             VStack(alignment: .leading, spacing: 0) {
-                Kicker(text: song.artist.isEmpty ? "Backing track" : "\(song.artist) / Backing track")
+                if !song.artist.isEmpty { Kicker(text: song.artist) }
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Text(song.title.uppercased())
                         .font(.system(size: metrics.titleSize, weight: .heavy))
@@ -223,7 +216,7 @@ struct SongHeader: View {
                 HStack(spacing: 9) {
                     if let bpm = song.bpm { Chip(text: "\(BPMFormat.short(bpm)) BPM") }
                     if song.bpm != nil { Chip(text: song.timeSignature) }
-                    if let key = song.key { Chip(text: key) }
+                    KeyControl(song: song, metrics: metrics)
                     Text(TimeFormat.minutesSeconds(song.duration)).font(.mono(11))
                     Text(song.formatDescription).font(.system(size: 11))
                 }
@@ -244,10 +237,81 @@ struct SongHeader: View {
                 }
             }
             Spacer(minLength: 0)
-            if metrics.showArt {
-                CoverTile(initials: song.initials, size: metrics.isPad ? 65 : 74)
+        }
+    }
+}
+
+/// Key − / + for the whole song (full mix or every stem together): one semitone per tap, ±6.
+/// Shows the key it plays in ("G♯m +2"); a changed key is magenta, like a mute, so it is never a
+/// surprise. Double-tap the readout for the original key. Under Stage Lock it works only while
+/// stopped or paused (the controller refuses mid-song); in edit mode also while playing.
+struct KeyControl: View {
+    let song: Song
+    let metrics: DeckMetrics
+    @Environment(ShowController.self) private var show
+
+    private var locked: Bool { show.isLocked && show.isPlaying }
+    private var changed: Bool { song.transpose != 0 }
+    private var size: CGFloat { metrics.isPad ? 34 : 22 }
+
+    var body: some View {
+        HStack(spacing: metrics.isPad ? 6 : 4) {
+            step(-1, systemImage: "minus", label: "Key down")
+            HStack(spacing: 5) {
+                Text("KEY").foregroundStyle(Neon.dim)
+                Group {
+                    // "G♯m +2"; a free-text key already carries the shift ("drop D +2"); no key: "+2".
+                    if let key = song.playingKey { Text(key) }
+                    if song.key == nil || (changed && KeyRules.transposed(song.key ?? "", by: 0) != nil) {
+                        Text(KeyRules.label(song.transpose))
+                    }
+                }
+                .foregroundStyle(changed ? Neon.magenta : Color(hex: 0xDADBE7))
+            }
+            .font(.mono(metrics.isPad ? 12 : 11, .medium))
+            .monospacedDigit()
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { if changed { show.setTranspose(0) } }
+            step(1, systemImage: "plus", label: "Key up")
+        }
+        .padding(.horizontal, 3)
+        .frame(minHeight: size + 4)
+        .background(changed ? Neon.magentaSurface : Neon.chip, in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).stroke(changed ? Neon.magentaBorder : .clear))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Key")
+        .accessibilityValue(accessibilityValue)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: show.nudgeTranspose(by: 1)
+            case .decrement: show.nudgeTranspose(by: -1)
+            @unknown default: break
             }
         }
+        .help(locked ? "Key change is locked while playing under Stage Lock: pause or unlock"
+                     : "Key − / + one semitone (±6), stems included; tempo unchanged. Double-click the key for the original (⌥⌘↑ / ⌥⌘↓, ⌥⌘0)")
+    }
+
+    private var accessibilityValue: String {
+        let key = song.playingKey ?? ""
+        return changed ? "\(key), \(KeyRules.label(song.transpose)) semitones" : (key.isEmpty ? "Original" : "\(key), original")
+    }
+
+    private func step(_ semitones: Int, systemImage: String, label: String) -> some View {
+        let atLimit = semitones < 0 ? song.transpose <= KeyRules.range.lowerBound : song.transpose >= KeyRules.range.upperBound
+        return Button { show.nudgeTranspose(by: semitones) } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: metrics.isPad ? 12 : 9, weight: .bold))
+                .frame(width: size, height: size)
+                .background(Neon.control, in: RoundedRectangle(cornerRadius: 3))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Neon.text)
+        .disabled(atLimit || locked)
+        .opacity(atLimit || locked ? 0.35 : 1)
+        .accessibilityLabel(label)
     }
 }
 
@@ -320,38 +384,6 @@ struct Chip: View {
 }
 
 /// Generated cyberpunk cover tile (no artwork import yet).
-struct CoverTile: View {
-    let initials: String
-    let size: CGFloat
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hex: 0x183235), Color(hex: 0x231735), Color(hex: 0x5F2548)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Canvas { ctx, sz in
-                var x: CGFloat = -sz.height
-                while x < sz.width {
-                    var p = Path()
-                    p.move(to: CGPoint(x: x, y: sz.height))
-                    p.addLine(to: CGPoint(x: x + sz.height, y: 0))
-                    ctx.stroke(p, with: .color(Color(hex: 0x4DE5F0, opacity: 0.27)), lineWidth: 1)
-                    x += 14
-                }
-            }
-            Text(initials)
-                .font(.system(size: size * 0.42, weight: .black).italic())
-                .tracking(-4)
-                .foregroundStyle(Color(hex: 0xDCFF77))
-                .shadow(color: Neon.pink, radius: 0, x: 4, y: 3)
-                .padding(.trailing, 5)
-        }
-        .frame(width: size, height: size)
-        .clipShape(Rectangle())
-        .overlay(Rectangle().stroke(Color(hex: 0x435266)))
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Transport
 
 struct TransportBar: View {
@@ -522,13 +554,14 @@ struct TimeReadout: View {
                 Text("BAR")
                     .font(.mono(11))
                     .foregroundStyle(Neon.dim)
-                Text("\(position.bar).\(position.beat)")
+                // Before bar 1 (the pickup) there is no bar to count: "—", not "0.3".
+                Text(position.bar >= 1 ? "\(position.bar).\(position.beat)" : "—")
                     .font(.mono(metrics.width < 620 ? 20 : 24, .semibold))
                     .foregroundStyle(Neon.accent)
                     .monospacedDigit()
             }
             .fixedSize()
-            .accessibilityLabel("Bar \(position.bar), beat \(position.beat)")
+            .accessibilityLabel(position.bar >= 1 ? "Bar \(position.bar), beat \(position.beat)" : "Before bar 1")
         }
     }
 
@@ -582,7 +615,7 @@ struct DeckFooter: View {
                     Text(next.song.title.uppercased())
                         .foregroundStyle(next.armed ? Neon.magenta : Color(hex: 0xD3D1DF))
                         .fontWeight(.medium)
-                    Text(next.armed ? "/ ARMED" : "/ MANUAL")
+                    if next.armed { Text("/ ARMED") }
                 }
                 .lineLimit(1)
             } else {

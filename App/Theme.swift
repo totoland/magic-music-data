@@ -76,7 +76,6 @@ struct DeckMetrics {
     var padMinHeight: CGFloat { isPad ? 84 : 64 }
     var transportHeight: CGFloat { isPad ? 56 : 44 }
     var horizontalPadding: CGFloat { width < 620 ? 16 : (isPad ? 28 : 24) }
-    var showArt: Bool { width >= 620 }
 }
 
 /// Small "kicker" label used for section headings.

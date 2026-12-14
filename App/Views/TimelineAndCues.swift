@@ -107,10 +107,8 @@ struct WaveformTimeline: View {
 
     private var header: some View {
         HStack(spacing: 10) {
-            Text("TIMELINE / \(String(format: "%02d", songNumber))")
-                .tracking(1)
             Spacer(minLength: 8)
-            if metrics.width >= 620 {
+            if metrics.width >= 620, let headerHint {
                 Text(headerHint)
                     .font(.mono(11))
                     .foregroundStyle(show.isLocked ? Color(hex: 0xB2B2C4) : Neon.magenta)
@@ -126,11 +124,11 @@ struct WaveformTimeline: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var headerHint: String {
+    /// What a drag does right now; nil in the plain locked view (nothing to explain there, and the
+    /// file format already sits under the song title).
+    private var headerHint: String? {
         switch (show.isLocked, viewport.isZoomed) {
-        case (true, false): song.hasStems
-            ? "\(song.stems?.count ?? 0) STEMS · \(song.formatDescription)"
-            : "SINGLE FILE · \(song.formatDescription)"
+        case (true, false): nil
         case (true, true): "DRAG TO SCROLL"
         case (false, false): "DRAG TO SEEK · EDIT MODE"
         case (false, true): "DRAG TO SEEK · STRIP TO SCROLL"
@@ -157,10 +155,6 @@ struct WaveformTimeline: View {
             let step: TimeInterval = direction == .increment ? 5 : -5
             show.seek(to: show.currentTime + step)
         }
-    }
-
-    private var songNumber: Int {
-        (show.library.songs.firstIndex { $0.id == song.id } ?? 0) + 1
     }
 
     // MARK: Gestures
@@ -559,7 +553,7 @@ struct CueSection: View {
     /// points of a bar line, so a precisely placed playhead is kept.
     private var addCueTitle: String {
         let time = show.cueTimeAtPlayhead(snapWithin: ui.cueSnapTolerance)
-        if let grid = song.grid, abs(grid.nearestDownbeat(to: time) - time) < 0.001 {
+        if let grid = song.grid, abs(grid.nearestDownbeat(to: time) - time) < 0.001, grid.position(at: time).bar >= 1 {
             return "ADD CUE @ BAR \(grid.position(at: time).bar)"
         }
         return "ADD CUE @ \(TimeFormat.withTenths(time))"
@@ -570,13 +564,7 @@ struct CueSection: View {
             HStack(spacing: 8) {
                 Kicker(text: "Hot cues")
                 Spacer()
-                if show.isLocked {
-                    if metrics.width >= 760 {
-                        Text(metrics.isPad ? "TAP A PAD TO JUMP + PLAY" : "KEYS 1–\(max(1, song.cues.count)) / JUMP + PLAY")
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color(hex: 0x89899E))
-                    }
-                } else {
+                if !show.isLocked {
                     Button { show.addCueAtPlayhead(snapWithin: ui.cueSnapTolerance) } label: {
                         Label(addCueTitle, systemImage: "plus")
                             .font(.mono(11, .semibold))
@@ -604,18 +592,37 @@ struct CueSection: View {
     }
 }
 
-/// One-line status under the cues ("GUITAR MUTED", "STAGE LOCK…"). Pinned with the transport.
+/// One-line status above the transport. It doesn't echo what the deck already shows (READY,
+/// PLAYING…): confirmations ("VOCALS MUTED") show for a few seconds and fade; progress and
+/// problems stay until they change (`StatusText`). Neutral text, magenta for problems: the accent
+/// belongs to PLAY and the cue pads. The row keeps its height so nothing jumps.
 struct StatusLine: View {
     @Environment(ShowController.self) private var show
+    @State private var visible = false
+
+    private var isProblem: Bool {
+        let status = show.status
+        return StatusText.kind(of: status) == .sticky && !status.hasSuffix("%") && !status.hasSuffix("…")
+    }
 
     var body: some View {
         Text(show.status)
             .font(.mono(11))
             .tracking(0.3)
-            .foregroundStyle(Neon.accent)
+            .foregroundStyle(isProblem ? Neon.magenta : Color(hex: 0xC9C7D6))
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 17, alignment: .leading)
+            .opacity(visible ? 1 : 0)
+            .accessibilityHidden(!visible)
             .accessibilityAddTraits(.updatesFrequently)
+            .task(id: show.status) {
+                let kind = StatusText.kind(of: show.status)
+                visible = kind != .routine
+                guard kind == .transient else { return }
+                try? await Task.sleep(for: .seconds(4))
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeOut(duration: 0.6)) { visible = false }
+            }
     }
 }
 
@@ -634,7 +641,8 @@ struct CuePad: View {
     /// "BAR 28 · 00:52.0", or only the time when the song has no bar grid.
     private var position: String {
         let time = TimeFormat.withTenths(cue.time)
-        return bar.map { "BAR \($0) · \(time)" } ?? time
+        // Bar 0 (or less) is the pickup before bar 1: no bar number reads better than "BAR 0".
+        return bar.flatMap { $0 >= 1 ? "BAR \($0) · \(time)" : nil } ?? time
     }
 
     var body: some View {
@@ -644,6 +652,7 @@ struct CuePad: View {
             .keyboardShortcut(KeyEquivalent(Character(keyLabel)), modifiers: [])
             .accessibilityLabel("Play from \(cue.name), \(TimeFormat.minutesSeconds(cue.time)). Shortcut \(keyLabel)")
             .accessibilityAddTraits(isActive ? .isSelected : [])
+            .help("Jump to \(cue.name) and play (key \(keyLabel))")
             .contextMenu {
                 if !show.isLocked {
                     Button("Rename…") {

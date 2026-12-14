@@ -52,7 +52,7 @@ scripts/fetch-yt-dlp.sh            # latest, SHA-256 checked; or pass a version,
 
 Only Debug bundles it. Release sets `BUNDLE_YTDLP=NO`, so App Store archives never carry yt-dlp; pass `BUNDLE_YTDLP=YES` for a Developer ID build. Store checklist and archive commands: `docs/app-store.md`. A new required-reason API (file timestamps, disk space, boot time, UserDefaults) must be declared in `App/PrivacyInfo.xcprivacy`.
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`, `-debugTranspose 2`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
 
 ## Architecture
 
@@ -80,6 +80,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - FULL MIX must never delete stems (users A/B with it); only `deleteStems()` does, behind a confirmation.
   - A missing stem file falls back to the full mix.
   - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
+- **Key change** (`setTranspose` / `nudgeTranspose`, `KeyRules`, `Song.transposeSemitones`, ±6): one `AVAudioUnitTimePitch` after a song bus, so the full mix and all stems shift together; tempo/cues/grid/click unchanged. Under Stage Lock only while stopped or paused (refused mid-song); in edit mode also while playing. Bypassed at 0. Export renders it too.
 - **Mix export** (`renderMixForExport`, `MixExport.swift`): renders what plays now (stems with mutes + levels, else the full mix) offline with the same player → EQ `globalGain` → mixer graph, then encodes AAC. Read-only, so allowed under lock; refused while playing or splitting, and play is refused while it renders. Output rate is clamped to 44.1–48 kHz (AAC refuses 256 kbit/s at 22.05 kHz). A peak over full scale turns the whole file down instead of clipping. The app saves it with `fileExporter` (Mac needs `user-selected.read-write`) and `discardExport` deletes the temp folder.
 - **Import from link** (`importFromLink`) is append-only like file import: allowed under lock and while playing; the new song is loaded only when nothing plays.
 
@@ -99,7 +100,8 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - All stems are scheduled from the same song time and started on one host timestamp (`play(at:)`).
   - The longest file is the reference for `currentTime` and `onFinished`.
   - Mute sets node volume to 0 with a ~30 ms fade, so the node keeps playing and stays in sync.
-  - Level: player → bypassed 1-band `AVAudioUnitEQ` (`globalGain`) → main mixer, because node volume can't go above 1.
+  - Level: player → bypassed 1-band `AVAudioUnitEQ` (`globalGain`) → song bus, because node volume can't go above 1.
+  - Song bus (`AVAudioMixerNode`) → `AVAudioUnitTimePitch` (key change, `transpose`) → main mixer. TimePitch measured at 0 ms latency, so clicks and the playhead stay aligned.
   - `trackMutes` / `trackGains` are in the order passed to `load(urls:)`.
 - **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
 
@@ -150,6 +152,9 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - Helpers synthesize WAVs and beat tracks (`makeWAV`, `makeBeatTrack`).
   - The real-engine count-in timing test measures wall-clock time, because parallel suites can stall the MainActor.
 - iPad pads fire on **touch-down** while locked, via `InstantButtonStyle`.
+- Status line (`StatusText.kind`): transport echoes (READY, PLAYING…) are hidden, confirmations fade after ~4 s, progress and problems stay (problems in magenta). Don't add a status just to restate what a control already shows.
+- Cue auto names (`CUE n`) follow pad order (`CueRules.renumberingAutoNames`, also applied on load); typed names are never changed.
+- Bar numbers below 1 (the pickup) are never shown: the readout shows "—", cue pads show only the time.
 - Deck hierarchy (keep it when adding controls): the accent color is for PLAY and cue pads only; stem pads are neutral when on and magenta when muted; cyan is the waveform. View options (LEVELS) stay neutral.
 - `DeckView` pins status + transport + footer below a scroll area. The waveform gives up height first (`DeckMetrics.squeeze`, down to 40 pt) so stems and cue pads fit; the area scrolls only when that isn't enough.
 - Theme colors live in `Theme.swift`:

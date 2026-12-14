@@ -55,6 +55,7 @@ build/seed-demo ~/Library/Containers/com.totoland.magicmusic/Data/Library/Applic
 | Mute / unmute stem 1–8 | `Q` `W` `E` `R` `T` `Y` `U` `I` | tap stem pad (fires on touch-down) |
 | Export mix as M4A | `⌘E` or EXPORT (stem strip) | EXPORT (stem strip) → Files |
 | Stem level (−24 … +6 dB) | `⇧Q`…`⇧I` +1 dB, `⌥Q`…`⌥I` −1 dB (LEVELS can stay hidden); or LEVELS → slider, ↺ = 0 dB | LEVELS → slider or − / +, ↺ = 0 dB |
+| Key − / + (one semitone, ±6; stems included) | `⌥⌘↓` / `⌥⌘↑`, `⌥⌘0` = original, or KEY − / + | KEY − / + ; double-tap the key = original |
 | Metronome on/off | `M` | CLICK |
 | Count-in on/off | `C` | COUNT 4 |
 | Stage Lock / Edit mode | `⌘L` | lock button |
@@ -112,6 +113,15 @@ stem pad. ↺ next to a slider puts that stem back to 0 dB, **0 dB ALL** resets 
 − / + for exact 1 dB steps; on Mac, ⇧ + the stem's mute key raises it 1 dB and ⌥ + the key lowers
 it, without opening LEVELS. Works live and under Stage Lock; saved per song. Boost tops out at
 +6 dB: past that the summed mix clips, so turn the other stems down instead.
+
+**Key change:** **KEY − / +** next to BPM moves the whole song one semitone per tap, up to ±6: the
+full mix, or every stem together (they are shifted as one sum, so they stay in phase). Tempo,
+cues, the bar grid and the click are unchanged. The key shows what you'll hear (`F♯m` +2 → `G♯m +2`,
+in magenta so a changed key is never a surprise); double-tap it for the original. Saved per song,
+and EXPORT renders it too (`Night Runner (key +2).m4a`). Under Stage Lock it works only while
+stopped or paused, because a stray tap mid-song would put the band in the wrong key; in edit mode
+it also works while playing, to audition. Beyond ±3 semitones time-stretch artifacts get audible,
+especially on drums and vocals.
 
 **Reading the pads:** a stem that is on is plain; a muted one turns magenta, so the exception is
 what stands out. A level other than 0 dB stays on the pad even with LEVELS hidden (boost in the

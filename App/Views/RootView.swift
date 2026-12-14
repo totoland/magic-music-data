@@ -116,15 +116,7 @@ struct TitleBar: View {
             Color.clear.frame(width: 64) // room for the window's traffic lights
             #endif
             Logo()
-            if isPad {
-                SongPicker()
-            } else {
-                Text("LIVE PLAYBACK / \(show.library.setlistName.uppercased())")
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color(hex: 0x999BAB))
-                    .padding(.leading, 14)
-                    .overlay(alignment: .leading) { Rectangle().fill(Color(hex: 0x343440)).frame(width: 1) }
-            }
+            if isPad { SongPicker() }
             Spacer()
         }
         .padding(.horizontal, isPad ? 24 : 17)

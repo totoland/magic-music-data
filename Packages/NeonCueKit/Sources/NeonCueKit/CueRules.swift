@@ -35,14 +35,30 @@ public enum CueRules {
         if let clash = cues.first(where: { abs($0.time - time) < minimumSpacing }) {
             throw .tooClose(existing: clash.name)
         }
-        let cue = Cue(name: name ?? defaultName(for: cues), time: time)
-        return (sorted(cues + [cue]), cue)
+        let cue = Cue(name: name ?? "CUE", time: time)
+        let result = renumberingAutoNames(sorted(cues + [cue]))
+        return (result, result.first { $0.id == cue.id } ?? cue)
     }
 
-    static func defaultName(for cues: [Cue]) -> String {
-        var n = cues.count + 1
-        while cues.contains(where: { $0.name == "CUE \(n)" }) { n += 1 }
-        return "CUE \(n)"
+    /// Auto-named cues ("CUE 4") take the number of their pad, so pad 1 never reads "CUE 4" after
+    /// a cue is added earlier in the song. Names the user typed (INTRO, VERSE…) are never touched.
+    /// Expects cues in time order (the order of the pads).
+    public static func renumberingAutoNames(_ cues: [Cue]) -> [Cue] {
+        var result = cues
+        for i in result.indices where isAutoName(result[i].name) {
+            result[i].name = "CUE \(i + 1)"
+        }
+        return result
+    }
+
+    /// "CUE" or "CUE 7": the names `adding` gives when none is typed.
+    static func isAutoName(_ name: String) -> Bool {
+        guard name.hasPrefix("CUE") else { return false }
+        let rest = name.dropFirst(3)
+        if rest.isEmpty { return true }
+        guard rest.first == " " else { return false }
+        let digits = rest.dropFirst()
+        return !digits.isEmpty && digits.allSatisfy(\.isASCII) && digits.allSatisfy(\.isNumber)
     }
 }
 

@@ -13,6 +13,7 @@ import NeonCueKit
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugLinkSheet YES
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugStemLevels YES -debugStemGain 3
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugEditMode YES -debugFullMix YES
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugTranspose 2
 /// Never compiled into release builds.
 @MainActor
 enum DebugLaunchHooks {
@@ -62,6 +63,8 @@ enum DebugLaunchHooks {
         if defaults.object(forKey: "debugStemGain") != nil { show.setStemGain(at: 0, to: defaults.double(forKey: "debugStemGain")) }
         // -debugFullMix YES (with -debugEditMode) → STEMS | FULL MIX switched to FULL MIX.
         if defaults.object(forKey: "debugFullMix") != nil { show.setPlaysFullMix(defaults.bool(forKey: "debugFullMix")) }
+        // -debugTranspose 2 → current song two semitones up (works under Stage Lock while stopped).
+        if defaults.object(forKey: "debugTranspose") != nil { show.setTranspose(defaults.integer(forKey: "debugTranspose")) }
         // -debugZoom 8 -debugZoomAt 52 → 8× around 0:52.
         let zoom = defaults.double(forKey: "debugZoom")
         if zoom > 1 { ui.timeline.zoom(by: zoom, anchor: defaults.double(forKey: "debugZoomAt")) }

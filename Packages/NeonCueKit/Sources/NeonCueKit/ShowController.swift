@@ -40,6 +40,11 @@ public final class ShowController {
             library = LibraryDocument()
             status = "LIBRARY UNREADABLE / STARTED EMPTY"
         }
+        // Libraries saved before auto names followed pad order ("1 CUE 4"): fix on load, saved
+        // with the next change.
+        for i in library.songs.indices {
+            library.songs[i].cues = CueRules.renumberingAutoNames(CueRules.sorted(library.songs[i].cues))
+        }
         engine.onFinished = { [weak self] in self?.handleSongFinished() }
         engine.onInterrupted = { [weak self] in self?.handleInterruption() }
         applyOutputConfig()
@@ -269,6 +274,7 @@ public final class ShowController {
     /// FULL MIX, else the full mix. A missing stem file falls back to the full mix rather than
     /// leaving the song silent.
     private func loadAudio(for song: Song, announce: Bool) {
+        engine.transpose = song.transpose
         let ready = "\(song.cues.first?.name.uppercased() ?? "START") SELECTED / READY"
         if song.usesStems, let stems = song.stems {
             do {
@@ -298,6 +304,30 @@ public final class ShowController {
             guard !Task.isCancelled, let self, self.currentSongID == song.id, let result else { return }
             self.peaks = result
         }
+    }
+
+    // MARK: - Key change
+
+    /// Shifts the current song's key (full mix or all stems together); tempo, cues and the bar
+    /// grid are unchanged. Saved per song. In edit mode it works while playing, to audition. Under
+    /// Stage Lock it works only while stopped or paused: a stray tap mid-song would put the band
+    /// in the wrong key, which is worse than a wrong level.
+    public func setTranspose(_ semitones: Int) {
+        guard let songIndex = library.songs.firstIndex(where: { $0.id == currentSongID }) else { return }
+        guard !(isLocked && isPlaying) else { status = "KEY LOCKED WHILE PLAYING / PAUSE OR UNLOCK"; return }
+        let value = KeyRules.clamped(semitones)
+        library.songs[songIndex].transposeSemitones = value == 0 ? nil : value
+        engine.transpose = value
+        let song = library.songs[songIndex]
+        let key = song.playingKey.map { " / \($0)" } ?? ""
+        status = value == 0 ? "KEY 0 / ORIGINAL\(key)" : "KEY \(KeyRules.label(value))\(key)"
+        persist()
+    }
+
+    /// Key − / + (one semitone).
+    public func nudgeTranspose(by semitones: Int) {
+        guard let song = currentSong else { return }
+        setTranspose(song.transpose + semitones)
     }
 
     // MARK: - Stems
@@ -501,13 +531,14 @@ public final class ShowController {
         guard exportProgress == nil, !isImporting else { return nil }
 
         let tracks = MixExport.tracks(for: song, store: store)
+        let transpose = song.transpose
         let folder = FileManager.default.temporaryDirectory.appending(path: "NeonCue-Mix-\(UUID().uuidString)")
         let output = folder.appending(path: MixExport.suggestedName(for: song) + ".m4a")
         exportProgress = 0
         status = "EXPORTING \(song.title.uppercased()) / 0%"
         let task = Task.detached(priority: .userInitiated) { [weak self] in
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            return try MixExport.render(tracks, to: output) { fraction in
+            return try MixExport.render(tracks, transpose: transpose, to: output) { fraction in
                 Task { @MainActor in self?.reportExportProgress(fraction, title: song.title) }
             }
         }
@@ -583,7 +614,7 @@ public final class ShowController {
         do throws(CueRules.AddError) {
             let result = try CueRules.adding(to: song.cues, at: time, duration: song.duration)
             mutateCurrentSong { $0.cues = result.cues }
-            let bar = song.grid.map { " · BAR \($0.position(at: time).bar)" } ?? ""
+            let bar = song.grid.map { $0.position(at: time).bar }.flatMap { $0 >= 1 ? " · BAR \($0)" : nil } ?? ""
             status = "\(result.added.name) ADDED / \(TimeFormat.withTenths(result.added.time))\(bar)"
         } catch {
             switch error {
@@ -609,14 +640,17 @@ public final class ShowController {
         mutateCurrentSong { song in
             guard let i = song.cues.firstIndex(where: { $0.id == id }) else { return }
             song.cues[i].time = time
-            song.cues = CueRules.sorted(song.cues)
+            song.cues = CueRules.renumberingAutoNames(CueRules.sorted(song.cues))
         }
         status = "CUE MOVED / \(TimeFormat.withTenths(time))"
     }
 
     public func deleteCue(id: UUID) {
         guard guardEditable() else { return }
-        mutateCurrentSong { $0.cues.removeAll { $0.id == id } }
+        mutateCurrentSong { song in
+            song.cues.removeAll { $0.id == id }
+            song.cues = CueRules.renumberingAutoNames(song.cues)
+        }
         status = "CUE REMOVED"
     }
 

@@ -3,7 +3,8 @@ import Accelerate
 
 /// Renders what a song plays — its stems with their mutes and levels, or its full mix — to an
 /// M4A (AAC) file. Offline: an `AVAudioEngine` in manual rendering mode with the same graph as
-/// live playback (player → 1-band EQ `globalGain` → main mixer), so the file sounds like the deck.
+/// live playback (player → 1-band EQ `globalGain` → song bus → TimePitch → main mixer), so the
+/// file sounds like the deck, key change included.
 ///
 /// Two passes: render to a float temp file while measuring the peak, then encode. Boosted stems
 /// can sum past full scale; the whole file is turned down just enough instead of clipping.
@@ -56,14 +57,15 @@ public enum MixExport {
     }
 
     /// "Night Runner (no VOCALS)", "Night Runner (stem mix)" when only levels changed,
-    /// "Night Runner" for the full mix or untouched stems.
+    /// "Night Runner" for the full mix or untouched stems; a key change adds "(key +2)".
     public static func suggestedName(for song: Song) -> String {
         let title = sanitized(song.title.isEmpty ? "Mix" : song.title)
-        guard song.usesStems, let stems = song.stems else { return title }
+        let key = song.transpose == 0 ? "" : " (key \(KeyRules.label(song.transpose)))"
+        guard song.usesStems, let stems = song.stems else { return title + key }
         let muted = stems.filter(\.isMuted).map(\.name)
-        if !muted.isEmpty { return "\(title) (no \(muted.joined(separator: ", ")))" }
-        if stems.contains(where: { $0.gain != 0 }) { return "\(title) (stem mix)" }
-        return title
+        if !muted.isEmpty { return "\(title) (no \(muted.joined(separator: ", ")))" + key }
+        if stems.contains(where: { $0.gain != 0 }) { return "\(title) (stem mix)" + key }
+        return title + key
     }
 
     static func sanitized(_ name: String) -> String {
@@ -71,10 +73,10 @@ public enum MixExport {
         return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Renders `tracks` to `output` (.m4a). Muted tracks are left out. Checks `Task.isCancelled`
-    /// between chunks and throws `CancellationError`. `progress` gets 0…1.
+    /// Renders `tracks` to `output` (.m4a), shifted by `transpose` semitones. Muted tracks are left
+    /// out. Checks `Task.isCancelled` between chunks and throws `CancellationError`. `progress` gets 0…1.
     @discardableResult
-    public static func render(_ tracks: [Track], to output: URL,
+    public static func render(_ tracks: [Track], transpose: Int = 0, to output: URL,
                               progress: @Sendable (Double) -> Void = { _ in }) throws -> Result {
         let audible = tracks.filter { !$0.isMuted }
         guard !audible.isEmpty else { throw Failure.nothingAudible }
@@ -98,6 +100,14 @@ public enum MixExport {
             let engine = AVAudioEngine()
             try engine.enableManualRenderingMode(.offline, format: format, maximumFrameCount: chunk)
             var players: [AVAudioPlayerNode] = []
+            let bus = AVAudioMixerNode()
+            let pitch = AVAudioUnitTimePitch()
+            pitch.pitch = Float(KeyRules.clamped(transpose) * 100)
+            pitch.bypass = transpose == 0
+            engine.attach(bus)
+            engine.attach(pitch)
+            engine.connect(bus, to: pitch, format: format)
+            engine.connect(pitch, to: engine.mainMixerNode, format: format)
             for (file, track) in zip(files, audible) {
                 let player = AVAudioPlayerNode()
                 let stage = AVAudioUnitEQ(numberOfBands: 1)
@@ -106,7 +116,7 @@ public enum MixExport {
                 engine.attach(player)
                 engine.attach(stage)
                 engine.connect(player, to: stage, format: file.processingFormat)
-                engine.connect(stage, to: engine.mainMixerNode, format: file.processingFormat)
+                engine.connect(stage, to: bus, fromBus: 0, toBus: bus.nextAvailableInputBus, format: file.processingFormat)
                 player.scheduleFile(file, at: nil)
                 players.append(player)
             }

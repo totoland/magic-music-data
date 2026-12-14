@@ -147,6 +147,16 @@ struct ShowCommands: Commands {
             Button("Set Bar 1 at Playhead") { show.setDownbeatAtPlayhead() }
                 .disabled(show.isLocked || show.currentGrid == nil)
             Divider()
+            Button("Key Up (Semitone)") { show.nudgeTranspose(by: 1) }
+                .keyboardShortcut(.upArrow, modifiers: [.command, .option])
+                .disabled(show.currentSong == nil || (show.isLocked && show.isPlaying))
+            Button("Key Down (Semitone)") { show.nudgeTranspose(by: -1) }
+                .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(show.currentSong == nil || (show.isLocked && show.isPlaying))
+            Button("Original Key") { show.setTranspose(0) }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+                .disabled(show.currentSong?.transpose ?? 0 == 0 || (show.isLocked && show.isPlaying))
+            Divider()
             Button("Add Cue at Playhead") { show.addCueAtPlayhead(snapWithin: ui.cueSnapTolerance) }
                 .keyboardShortcut("k")
                 .disabled(show.isLocked)

@@ -57,13 +57,6 @@ struct StemStrip: View {
             }
             Spacer()
             if !bypassed {
-                if metrics.width >= 760 {
-                    Text(metrics.isPad
-                         ? "TAP TO MUTE / UNMUTE"
-                         : "KEYS \(StemRules.keyLabel(at: 0))–\(StemRules.keyLabel(at: stems.count - 1)) / MUTE · ⇧ ⌥ = ±1 dB")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color(hex: 0x89899E))
-                }
                 if showsLevels, stems.contains(where: { $0.gain != 0 }) {
                     Button { show.resetStemGains() } label: {
                         Label("0 dB ALL", systemImage: "arrow.counterclockwise")

@@ -38,8 +38,20 @@ public struct Song: Codable, Identifiable, Hashable, Sendable {
     /// true = play the full-mix file even though stems exist (STEMS / FULL MIX switch; the stem
     /// files are kept). Optional so older libraries decode; nil = play the stems.
     public var playsFullMix: Bool?
+    /// Key change in semitones (−6…+6), applied to the full mix or the stems alike; tempo and the
+    /// bar grid are unchanged. Optional so older libraries decode; nil = original key.
+    public var transposeSemitones: Int?
 
     public var hasStems: Bool { !(stems ?? []).isEmpty }
+    /// Current key change in semitones (0 = original key).
+    public var transpose: Int { transposeSemitones ?? 0 }
+    /// The song's key after the key change ("G♯m" for "F♯m" +2); free-text keys get the shift
+    /// appended ("drop D +2"); nil when the key is unknown.
+    public var playingKey: String? {
+        guard let key, !key.isEmpty else { return nil }
+        if let moved = KeyRules.transposed(key, by: transpose) { return moved }
+        return transpose == 0 ? key : "\(key) \(KeyRules.label(transpose))"
+    }
     /// The stems are what plays (they exist and the song isn't switched to its full mix).
     public var usesStems: Bool { hasStems && playsFullMix != true }
 

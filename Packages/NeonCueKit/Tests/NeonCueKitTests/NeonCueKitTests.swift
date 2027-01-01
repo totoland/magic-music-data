@@ -1756,3 +1756,49 @@ func frequency(of url: URL) throws -> Double {
         #expect(engine.currentTime == 22.5)
     }
 }
+
+// MARK: - Spleeter
+
+/// Masks that don't depend on the input: `levels[s]` for source s.
+struct FixedMaskNetwork: SpleeterNetwork {
+    var levels: [Float]
+    func configuration() throws -> SpleeterConfiguration {
+        SpleeterConfiguration(sources: ["vocals", "drums", "bass", "other"], frames: 32, bins: 1024)
+    }
+    func predict(magnitude: [Float]) throws -> [Float] {
+        levels.flatMap { [Float](repeating: $0, count: magnitude.count) }
+    }
+}
+
+@Suite struct SpleeterSeparatorTests {
+    func split(_ levels: [Float], margin: Int) throws -> (mix: [Float], stems: [[Float]]) {
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: "tone.wav")
+        try makeWAV(seconds: 1.3, at: url)
+        var separator = SpleeterSeparator(network: FixedMaskNetwork(levels: levels))
+        separator.margin = margin
+        let urls = try separator.separate(input: url, into: dir.appending(path: "out")) { _ in }
+        let mix = try StemAudioIO.readStereo(url, sampleRate: 44_100)[0]
+        return (mix, try urls.map { try StemAudioIO.readStereo($0, sampleRate: 44_100)[0] })
+    }
+
+    /// One source takes everything: it must come back as the original, to the last sample.
+    @Test(arguments: [0, 4]) func transformReconstructsTheSong(margin: Int) throws {
+        let (mix, stems) = try split([1, 0, 0, 0], margin: margin)
+        #expect(stems.allSatisfy { $0.count == mix.count })
+        let worst = zip(mix, stems[0]).map { abs($0 - $1) }.max() ?? 1
+        #expect(worst < 0.0005)
+        #expect((stems[1].map { abs($0) }.max() ?? 1) < 0.0005)
+    }
+
+    /// Soft masks are turned into shares of m², so the stems always add up to the song.
+    @Test func stemsSumToTheSong() throws {
+        let (mix, stems) = try split([0.9, 0.3, 0.3, 0.1], margin: 4)
+        let worst = mix.indices.map { i in abs(mix[i] - stems.reduce(Float(0)) { $0 + $1[i] }) }.max() ?? 1
+        #expect(worst < 0.0005)
+        let share = Float(0.81 / (0.81 + 0.09 + 0.09 + 0.01))
+        let middle = mix.count / 2 + 1000
+        #expect(abs(stems[0][middle] - mix[middle] * share) < 0.001)
+    }
+}

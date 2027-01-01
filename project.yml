@@ -36,6 +36,24 @@ targets:
     dependencies:
       - package: NeonCueKit
     postCompileScripts:
+      # Spleeter stem model (79 MB, gitignored), written by tools/coreml/convert_spleeter.py. MIT
+      # licensed, weights included, so every configuration bundles it when present.
+      - name: Bundle Spleeter stem model (optional)
+        basedOnDependencyAnalysis: false
+        script: |
+          MODEL="$SRCROOT/Models/Spleeter4.mlpackage"
+          DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ ! -d "$MODEL" ]; then
+            echo "note: Models/Spleeter4.mlpackage not found; building without Spleeter"
+            rm -rf "$DEST/Spleeter4.mlmodelc"
+            exit 0
+          fi
+          if [ -d "$DEST/Spleeter4.mlmodelc" ] && [ "$DEST/Spleeter4.mlmodelc" -nt "$MODEL/Manifest.json" ]; then
+            exit 0
+          fi
+          mkdir -p "$DEST"
+          xcrun coremlcompiler compile "$MODEL" "$DEST"
+          touch "$DEST/Spleeter4.mlmodelc"
       # On-device AI stem model (146 MB, gitignored), written by tools/coreml/convert_htdemucs.py.
       # Compiled into the app only when present; without it the app builds and AI SPLIT is hidden.
       # Debug only: the author of Demucs says its pretrained weights are "provided only for

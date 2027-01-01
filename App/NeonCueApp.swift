@@ -19,10 +19,9 @@ struct NeonCueApp: App {
         let root = (try? LibraryStore.defaultRoot())
             ?? FileManager.default.temporaryDirectory.appending(path: "NeonCue")
         let show = ShowController(engine: AudioEnginePlayer(), store: LibraryStore(root: root))
-        // On-device AI stem split, when the build bundles Models/HTDemucs6s (see tools/coreml).
-        if let model = StemModel.bundledURL() {
-            show.stemSeparator = DemucsSeparator(network: CoreMLDemucsNetwork(modelURL: model))
-        }
+        // On-device AI stem split, when the build bundles a model from Models/ (see tools/coreml).
+        // Launch with -useDemucs YES to compare, in a Debug build that has both.
+        show.stemSeparator = StemModel.bundledSeparator(preferDemucs: UserDefaults.standard.bool(forKey: "useDemucs"))
         #if os(macOS)
         // Import from link; YouTube only when the build bundles yt-dlp (scripts/fetch-yt-dlp.sh).
         show.linkDownloader = AudioLinkDownloader(youtube: YTDLPAudioFetcher.bundled())

@@ -1,0 +1,74 @@
+# Trial of Spleeter for AI SPLIT: converts the model, checks it against TensorFlow, and measures
+# time and memory. Runs only for pushes to the trial branch, or by hand.
+name: Spleeter trial
+on:
+  push:
+    branches: [spleeter-trial]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: spleeter-trial
+  cancel-in-progress: true
+jobs:
+  model:
+    runs-on: macos-26
+    timeout-minutes: 40
+    defaults: { run: { shell: "bash -eo pipefail {0}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Convert
+        run: |
+          pip -q install coremltools tensorflow "numpy<2.4" soundfile
+          mkdir -p build/trial
+          curl -sfL -o build/trial/4stems.tar.gz https://github.com/deezer/spleeter/releases/download/v1.4.0/4stems.tar.gz
+          python tools/coreml/convert_spleeter.py --archive build/trial/4stems.tar.gz 2>&1 | tail -3
+          du -sh Models/Spleeter4.mlpackage
+      - name: Sample songs
+        run: |
+          # "Slow Motion Dream" by Steven M Bryant, CC BY 3.0: Deezer's own example excerpt.
+          curl -sfL -o build/trial/example.mp3 https://raw.githubusercontent.com/deezer/spleeter/master/audio_example.mp3
+          python - <<'PY'
+          import numpy as np, soundfile as sf
+          x, r = sf.read("build/trial/example.mp3", dtype="float32", always_2d=True)
+          assert r == 44100
+          sf.write("build/trial/example.wav", x, r)
+          sf.write("build/trial/four-minutes.wav", np.tile(x, (23, 1))[: 240 * r], r)
+          PY
+      - name: Build the command-line splitter
+        working-directory: Packages/NeonCueKit
+        run: swift build -c release --product NeonCueStemSplit 2>&1 | tail -5
+      - name: Against TensorFlow
+        run: |
+          CLI=Packages/NeonCueKit/.build/release/NeonCueStemSplit
+          "$CLI" Models/Spleeter4.mlpackage build/trial/example.wav build/trial/ref --margin 0 --extension 0
+          python tools/coreml/check_spleeter.py build/trial/4stems.tar.gz build/trial/example.wav build/trial/ref
+      - name: Time and memory on a 4-minute song
+        run: |
+          sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+          CLI=Packages/NeonCueKit/.build/release/NeonCueStemSplit
+          for run in 1 2; do
+            /usr/bin/time -l "$CLI" Models/Spleeter4.mlpackage build/trial/four-minutes.wav "build/trial/long$run" 2>&1 \
+              | grep -E "real time|real|maximum resident|peak memory"
+          done
+          cmp build/trial/long1/vocals.wav build/trial/long2/vocals.wav && echo "two runs are identical"
+      - name: Store build with the model
+        run: |
+          brew install xcodegen >/dev/null && xcodegen generate
+          xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | grep -E "error:|note: |BUILD" | sort -u | head -20
+          APP=build/dd/Build/Products/Release-iphoneos/MIXZA.app
+          du -sh "$APP" "$APP/Spleeter4.mlmodelc"
+          test ! -e "$APP/HTDemucs6s.mlmodelc"
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        working-directory: Packages/NeonCueKit
+        run: swift test --skip 'AudioEnginePlayerTests|OutputEngineSmokeTests|StemEngineTests' 2>&1 | tail -n 200
+        shell: bash -eo pipefail {0}

@@ -313,9 +313,22 @@ public final class CoreMLDemucsNetwork: DemucsNetwork, @unchecked Sendable {
 public enum StemModel {
     /// Base name of the bundled model (`HTDemucs6s.mlmodelc` in the app's resources).
     public static let name = "HTDemucs6s"
+    /// Deezer's Spleeter, MIT licensed, weights included (`Spleeter4.mlmodelc`).
+    public static let spleeterName = "Spleeter4"
 
     public static func bundledURL(in bundle: Bundle = .main) -> URL? {
         bundle.url(forResource: name, withExtension: "mlmodelc")
+    }
+
+    /// The separator this build can use: Spleeter when bundled, else Demucs (personal Debug builds
+    /// only). `preferDemucs` picks Demucs when both are there, to compare them by ear.
+    public static func bundledSeparator(in bundle: Bundle = .main, preferDemucs: Bool = false) -> (any StemSeparating)? {
+        let demucs = bundledURL(in: bundle).map { DemucsSeparator(network: CoreMLDemucsNetwork(modelURL: $0)) }
+        if preferDemucs, let demucs { return demucs }
+        if let url = bundle.url(forResource: spleeterName, withExtension: "mlmodelc") {
+            return SpleeterSeparator(network: CoreMLSpleeterNetwork(modelURL: url))
+        }
+        return demucs
     }
 }
 

@@ -375,8 +375,8 @@ struct StemTools: View {
     }
 
     private var splitHelp: String {
-        "Split this song into 6 stems on this device (Demucs AI): vocals, drums, bass, guitar, piano, other. "
-            + "Takes about 1/8 of the song's length on an M-series chip; playback is blocked meanwhile. "
+        "Split this song into stems on this device with AI: vocals, drums, bass and the rest. "
+            + "Playback is blocked meanwhile. "
             + "Done once per song: the stems are saved."
     }
 }

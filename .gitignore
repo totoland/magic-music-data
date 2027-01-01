@@ -7,3 +7,4 @@ Packages/NeonCueKit/.swiftpm/
 .DS_Store
 Models/
 Vendor/
+__pycache__/

@@ -38,7 +38,7 @@ Click-routing check on a real audio interface (macOS only; prints automated chec
 cd Packages/NeonCueKit && swift run -c release NeonCueHardwareCheck "<device name substring>" 3   # or 5, 7… or split
 ```
 
-On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it and AI SPLIT is disabled):
+On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it and AI SPLIT is hidden). Only Debug bundles it: the weights are for scientific use only, so Release sets `BUNDLE_AI_MODEL=NO`. Don't turn that on for a build that is sold or given away (`docs/app-store.md`):
 
 ```bash
 ~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py && xcodegen generate
@@ -52,7 +52,7 @@ scripts/fetch-yt-dlp.sh            # latest, SHA-256 checked; or pass a version,
 
 Only Debug bundles it. Release sets `BUNDLE_YTDLP=NO`, so App Store archives never carry yt-dlp; pass `BUNDLE_YTDLP=YES` for a Developer ID build. Store checklist and archive commands: `docs/app-store.md`. A new required-reason API (file timestamps, disk space, boot time, UserDefaults) must be declared in `App/PrivacyInfo.xcprivacy`.
 
-DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`, `-debugTranspose 2`. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
+DEBUG-only launch args (see `App/DebugLaunchHooks.swift`) drive the UI into states for screenshots without tapping: `-debugEditMode`, `-debugMetronome`, `-debugOutputSheet`, `-debugCountInPlay`, `-debugZoom 8 -debugZoomAt 52`, `-debugSplitStems YES` (with `-debugEditMode`), `-debugStemLevels YES -debugStemGain 3`, `-debugFullMix YES` (with `-debugEditMode`), `-debugLinkSheet YES`, `-debugTranspose 2`, `-debugDemoSong YES` (empty library only), `-debugAbout YES`. `scripts/store-screenshots.sh` uses them for the 13" iPad store set. Headless checks that print and `exit(0)`: `-debugFetchLink <url>` (download only, prints `DEBUG FETCH OK/FAILED`), `-debugRunYTDLP " --version"` (Mac; the leading space stops UserDefaults reading `--version` as a key).
 
 ## Architecture
 
@@ -82,6 +82,7 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - **AI SPLIT** (`splitStemsWithAI`) is setup: edit mode + stopped. While it runs, play and cue pads are refused (CPU saturation). Results attach by song ID.
 - **Key change** (`setTranspose` / `nudgeTranspose`, `KeyRules`, `Song.transposeSemitones`, ±6): one `AVAudioUnitTimePitch` after a song bus, so the full mix and all stems shift together; tempo/cues/grid/click unchanged. Under Stage Lock only while stopped or paused (refused mid-song); in edit mode also while playing. Bypassed at 0. Export renders it too.
 - **Mix export** (`renderMixForExport`, `MixExport.swift`): renders what plays now (stems with mutes + levels, else the full mix) offline with the same player → EQ `globalGain` → mixer graph, then encodes AAC. Read-only, so allowed under lock; refused while playing or splitting, and play is refused while it renders. Output rate is clamped to 44.1–48 kHz (AAC refuses 256 kbit/s at 22.05 kHz). A peak over full scale turns the whole file down instead of clipping. The app saves it with `fileExporter` (Mac needs `user-selected.read-write`) and `discardExport` deletes the temp folder.
+- **Demo song** (`importDemoSong`, `DemoSong.swift`): a synthesized one-minute song with stems and cues for an empty library; append-only, allowed under lock. Keep it free of samples and third-party music.
 - **Import from link** (`importFromLink`) is append-only like file import: allowed under lock and while playing; the new song is loaded only when nothing plays.
 
 ### Audio engine (`PlaybackEngine.swift`)

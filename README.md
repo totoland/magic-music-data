@@ -88,7 +88,9 @@ The 146 MB model isn't in git. Build it once (needs the Demucs venv below), then
 xcodegen generate
 ```
 
-Without it the app still builds; AI SPLIT is disabled.
+Without it the app still builds and AI SPLIT is hidden. Only Debug bundles the model: the author of
+Demucs limits the pretrained weights to scientific use, so Release leaves them out
+(`BUNDLE_AI_MODEL=NO`, see [`docs/app-store.md`](docs/app-store.md)).
 
 **Outside the app** (other models, or stems from elsewhere):
 
@@ -166,8 +168,9 @@ WAV via Dropbox/Drive for the show; YouTube audio is lossy AAC.
 
 ## App Store
 
-Release builds are store-ready (privacy manifest, export compliance, no yt-dlp, Demucs credits).
-Checklist, archive commands and App Review notes: [`docs/app-store.md`](docs/app-store.md).
+Release builds are store-ready (privacy manifest, export compliance, no yt-dlp, no Demucs weights).
+Checklist and archive commands: [`docs/app-store.md`](docs/app-store.md).
+Store text and App Review notes: [`docs/store/listing.md`](docs/store/listing.md).
 Privacy policy to publish: [`docs/privacy-policy.md`](docs/privacy-policy.md).
 
 ## Click routing (keep the metronome off the PA)

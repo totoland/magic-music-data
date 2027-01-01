@@ -14,12 +14,23 @@ jobs:
   tests:
     runs-on: macos-26
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [store-release-1.0, main]   # main is the baseline
+    defaults:
+      run:
+        working-directory: Packages/NeonCueKit
+        shell: bash -eo pipefail {0}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
       - name: Core tests
-        working-directory: Packages/NeonCueKit
-        run: swift test 2>&1 | tail -n 150
-        shell: bash -eo pipefail {0}
+        run: swift test --skip 'AudioEnginePlayerTests|OutputEngineSmokeTests|StemEngineTests' 2>&1 | tail -n 200
+      # These play through a real output and measure wall-clock time, so they run alone.
+      - name: Real-time audio tests
+        if: always()
+        run: swift test --no-parallel --filter 'AudioEnginePlayerTests|OutputEngineSmokeTests|StemEngineTests' 2>&1 | tail -n 80
   builds:
     runs-on: macos-26
     timeout-minutes: 60

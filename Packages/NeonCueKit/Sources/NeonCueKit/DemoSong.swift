@@ -20,9 +20,10 @@ public enum DemoSong {
     enum Part: String, CaseIterable { case drums, bass, keys }
 
     /// Renders the full mix and its stems into `directory`. The mix is the exact sum of the stems.
-    static func render(into directory: URL) throws -> (mix: URL, stems: [Part: URL]) {
+    /// Tests pass fewer `seconds`: unoptimized builds render slowly.
+    static func render(into directory: URL, seconds: TimeInterval = duration) throws -> (mix: URL, stems: [Part: URL]) {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let frames = Int(duration * sampleRate)
+        let frames = Int(seconds * sampleRate)
         var parts: [Part: [Float]] = [:]
         parts[.drums] = drums(frames: frames)
         parts[.bass] = bass(frames: frames)

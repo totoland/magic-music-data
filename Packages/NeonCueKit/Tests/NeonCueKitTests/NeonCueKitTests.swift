@@ -1713,7 +1713,7 @@ func frequency(of url: URL) throws -> Double {
 @Suite struct DemoSongTests {
     @Test func stemsSumToTheMixAndDoNotClip() throws {
         let dir = tempRoot()
-        let rendered = try DemoSong.render(into: dir)
+        let rendered = try DemoSong.render(into: dir, seconds: 4)
         func samples(_ url: URL) throws -> [Float] {
             let file = try AVAudioFile(forReading: url)
             let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
@@ -1721,7 +1721,7 @@ func frequency(of url: URL) throws -> Double {
             return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
         }
         let mix = try samples(rendered.mix)
-        #expect(mix.count == Int(DemoSong.duration * DemoSong.sampleRate))
+        #expect(mix.count == Int(4 * DemoSong.sampleRate))
         let peak = mix.map { abs($0) }.max() ?? 0
         #expect(peak > 0.5 && peak < 0.95)
         let stems = try DemoSong.Part.allCases.map { try samples(rendered.stems[$0]!) }

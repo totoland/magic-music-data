@@ -62,8 +62,8 @@ Ways back in, in order of effort:
 
 ### Web pages
 
-- [ ] Fill in the seller name and contact email in `privacy-policy.md`, then publish it.
-- [ ] Publish a support page with a way to reach you.
+- [ ] Replace `[SELLER NAME]` and `[CONTACT EMAIL]` in `store/web/privacy.html` and
+      `store/web/support.html` (and `privacy-policy.md`), then upload both pages to your site.
 - [ ] Put both `https://` addresses in `App/Info.plist` (`MIXZAPrivacyURL`, `MIXZASupportURL`) and the
       same two in App Store Connect.
 

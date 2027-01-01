@@ -58,11 +58,21 @@ jobs:
   screenshots:
     runs-on: macos-26
     timeout-minutes: 45
+    permissions:
+      contents: write   # commits docs/screenshots/store
     steps:
       - uses: actions/checkout@v4
       - run: brew install xcodegen && xcodegen generate
       - name: Store screenshots, iPad 13"
         run: scripts/store-screenshots.sh build/screenshots
+      - name: Keep them in the repository
+        run: |
+          mkdir -p docs/screenshots/store && cp build/screenshots/*.png docs/screenshots/store/
+          git add docs/screenshots/store
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Update the 13-inch iPad store screenshots"
+          git push origin HEAD:${{ github.ref_name }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

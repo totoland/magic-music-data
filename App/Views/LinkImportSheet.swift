@@ -61,7 +61,7 @@ struct LinkImportSheet: View {
                                   systemImage: "exclamationmark.triangle.fill")
                                 .foregroundStyle(Neon.magenta)
                         } else {
-                            Label(youTubeUnavailableText, systemImage: "xmark.octagon.fill")
+                            Label(videoSiteText, systemImage: "xmark.octagon.fill")
                                 .foregroundStyle(Neon.magenta)
                         }
                     }
@@ -116,9 +116,12 @@ struct LinkImportSheet: View {
     private var detection: some View {
         switch parsed {
         case .success(let link):
-            LabeledContent("Source") { Chip(text: link.sourceLabel) }
+            if !link.isYouTube || show.supportsYouTubeImport {
+                LabeledContent("Source") { Chip(text: link.sourceLabel) }
+            }
         case .failure(.youtubeNeedsVideo):
-            Text("Paste one video, not a playlist or channel.").foregroundStyle(Neon.magenta)
+            Text(show.supportsYouTubeImport ? "Paste one video, not a playlist or channel." : videoSiteText)
+                .foregroundStyle(Neon.magenta)
         case .failure:
             Text("Not a web link.").foregroundStyle(Neon.magenta)
         case nil:
@@ -129,15 +132,13 @@ struct LinkImportSheet: View {
     private var supportedText: String {
         show.supportsYouTubeImport
             ? "YouTube video, Dropbox, Google Drive, or a direct link to an audio file. The audio is copied into the app, so the show stays offline."
-            : "Dropbox, Google Drive, or a direct link to an audio file. The audio is copied into the app, so the show stays offline."
+            : "Your own Dropbox or Google Drive file, or a direct link to an audio file. The audio is copied into the app, so the show stays offline. "
+              + "Only import audio you own or are licensed to use."
     }
 
-    private var youTubeUnavailableText: String {
-        #if os(macOS)
-        "This build doesn't include YouTube import (run scripts/fetch-yt-dlp.sh and rebuild)."
-        #else
-        "YouTube import is only in the Mac app."
-        #endif
+    /// Store builds have no video-site import, and say so without naming one (guideline 5.2.3).
+    private var videoSiteText: String {
+        "Links to video sites aren't supported. Use a link to an audio file you own or are licensed to use."
     }
 
     private func start() {

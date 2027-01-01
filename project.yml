@@ -13,7 +13,7 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1"
 
 targets:
@@ -37,12 +37,20 @@ targets:
       - package: NeonCueKit
     postCompileScripts:
       # On-device AI stem model (146 MB, gitignored), written by tools/coreml/convert_htdemucs.py.
-      # Compiled into the app only when present; without it the app builds and AI SPLIT is disabled.
+      # Compiled into the app only when present; without it the app builds and AI SPLIT is hidden.
+      # Debug only: the author of Demucs says its pretrained weights are "provided only for
+      # scientific purposes" (facebookresearch/demucs#327), so Release, which is what gets sold,
+      # leaves them out (BUNDLE_AI_MODEL=NO). See docs/app-store.md before turning it on.
       - name: Bundle AI stem model (optional)
         basedOnDependencyAnalysis: false
         script: |
           MODEL="$SRCROOT/Models/HTDemucs6s.mlpackage"
           DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          if [ "${BUNDLE_AI_MODEL:-NO}" != "YES" ]; then
+            echo "note: BUNDLE_AI_MODEL=NO ($CONFIGURATION); building without AI stem split"
+            rm -rf "$DEST/HTDemucs6s.mlmodelc"
+            exit 0
+          fi
           if [ ! -d "$MODEL" ]; then
             echo "note: Models/HTDemucs6s.mlpackage not found; building without AI stem split"
             rm -rf "$DEST/HTDemucs6s.mlmodelc"
@@ -114,8 +122,10 @@ targets:
         ENABLE_USER_SCRIPT_SANDBOXING: NO    # the model script reads an optional, gitignored folder
       configs:
         Debug:
+          BUNDLE_AI_MODEL: YES               # when Models/HTDemucs6s.mlpackage exists; personal builds only
           BUNDLE_YTDLP: YES                  # when Vendor/yt-dlp exists (scripts/fetch-yt-dlp.sh)
         Release:
+          BUNDLE_AI_MODEL: NO                # the Demucs weights aren't licensed for a product (docs/app-store.md)
           BUNDLE_YTDLP: NO                   # App Store safe by default; pass BUNDLE_YTDLP=YES for Developer ID
           # Archives sign with the team; Organizer re-signs for App Store / Developer ID.
           "CODE_SIGN_IDENTITY[sdk=macosx*]": Apple Development

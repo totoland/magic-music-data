@@ -28,6 +28,12 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Public https:// pages shown in About MIXZA. Empty = the link is hidden. Fill both in before
+	     uploading: they must match the addresses entered in App Store Connect. -->
+	<key>MIXZAPrivacyURL</key>
+	<string></string>
+	<key>MIXZASupportURL</key>
+	<string></string>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 </dict>

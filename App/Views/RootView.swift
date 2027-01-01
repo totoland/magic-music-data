@@ -29,6 +29,7 @@ struct RootView: View {
             .sheet(isPresented: $ui.isSetlistPresented) { SetlistSheet() }
             .sheet(isPresented: $ui.isOutputSheetPresented) { OutputSettingsSheet() }
             .sheet(isPresented: $ui.isLinkSheetPresented) { LinkImportSheet() }
+            .sheet(isPresented: $ui.isAboutPresented) { AboutSheet() }
             .fileExporter(isPresented: $ui.isMixExporterPresented,
                           document: ui.exportedMix,
                           contentType: .mpeg4Audio,
@@ -118,6 +119,7 @@ struct TitleBar: View {
             Logo()
             if isPad { SongPicker() }
             Spacer()
+            if isPad { AboutButton() }
         }
         .padding(.horizontal, isPad ? 24 : 17)
         .frame(height: isPad ? 57 : 44)

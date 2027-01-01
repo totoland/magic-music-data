@@ -1397,9 +1397,9 @@ struct FakeLinkDownloader: AudioLinkDownloading {
         let (show, _) = try setup(FakeLinkDownloader(supportsYouTube: false))
         #expect(!show.supportsYouTubeImport)
         await show.importFromLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
-        #expect(show.status == "YOUTUBE IMPORT IS ONLY IN THE MAC APP")
+        #expect(show.status == "LINK / VIDEO SITES AREN'T SUPPORTED, USE AN AUDIO FILE")
         await show.importFromLink("https://www.youtube.com/playlist?list=PL1")
-        #expect(show.status == "LINK / PASTE ONE YOUTUBE VIDEO, NOT A PLAYLIST OR CHANNEL")
+        #expect(show.status == "LINK / VIDEO SITES AREN'T SUPPORTED, USE AN AUDIO FILE")
         await show.importFromLink("hello")
         #expect(show.status == "LINK / NOT A WEB LINK")
         #expect(show.library.songs.count == 1)
@@ -1705,5 +1705,54 @@ func frequency(of url: URL) throws -> Double {
                           "EXPORTED / NIGHT RUNNER.M4A", "SET COMPLETE"] {
             #expect(StatusText.kind(of: transient) == .transient, "\(transient)")
         }
+    }
+}
+
+// MARK: - Demo song
+
+@Suite struct DemoSongTests {
+    @Test func stemsSumToTheMixAndDoNotClip() throws {
+        let dir = tempRoot()
+        let rendered = try DemoSong.render(into: dir)
+        func samples(_ url: URL) throws -> [Float] {
+            let file = try AVAudioFile(forReading: url)
+            let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length))!
+            try file.read(into: buffer)
+            return Array(UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength)))
+        }
+        let mix = try samples(rendered.mix)
+        #expect(mix.count == Int(DemoSong.duration * DemoSong.sampleRate))
+        let peak = mix.map { abs($0) }.max() ?? 0
+        #expect(peak > 0.5 && peak < 0.95)
+        let stems = try DemoSong.Part.allCases.map { try samples(rendered.stems[$0]!) }
+        var worst: Float = 0
+        for i in stride(from: 0, to: mix.count, by: 97) {
+            worst = max(worst, abs(mix[i] - stems.reduce(0) { $0 + $1[i] }))
+        }
+        #expect(worst < 0.001)   // 16-bit rounding only
+    }
+
+    @Test func cuesSitOnBarLines() {
+        let bar = 60 / DemoSong.bpm * 4
+        for section in DemoSong.sections {
+            #expect((section.start / bar).rounded() == section.start / bar, "\(section.name)")
+        }
+    }
+
+    @MainActor
+    @Test func fillsAnEmptyLibraryUnderStageLock() async throws {
+        let (show, engine) = try makeController(songs: [])
+        #expect(show.isLocked)
+        #expect(show.currentSong == nil)
+        await show.importDemoSong()
+        let song = try #require(show.currentSong)
+        #expect(song.title == DemoSong.title)
+        #expect(song.cues.map(\.name) == ["INTRO", "VERSE", "CHORUS", "BREAK", "OUTRO"])
+        #expect(song.stems?.map(\.name) == ["DRUMS", "BASS", "KEYS"])
+        #expect(song.grid?.bpm == 128)
+        #expect(!show.isImporting)
+        show.triggerCue(at: 2)
+        #expect(engine.isPlaying)
+        #expect(engine.currentTime == 22.5)
     }
 }

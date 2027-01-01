@@ -122,7 +122,8 @@ struct ImportMenu<MenuLabel: View>: View {
         .buttonStyle(.plain)
         .menuIndicator(.hidden)
         #if os(macOS)
-        .help("Import audio files (⌘O) or from a link (⇧⌘O): YouTube, Dropbox, Google Drive or a direct audio link")
+        .help("Import audio files (⌘O) or from a link (⇧⌘O): "
+              + (show.supportsYouTubeImport ? "YouTube, " : "") + "Dropbox, Google Drive or a direct audio link")
         #endif
     }
 }
@@ -656,6 +657,19 @@ struct EmptyLibrary: View {
                     .background(Neon.accent, in: RoundedRectangle(cornerRadius: 6))
             }
             .fixedSize()
+            Button { Task { await show.importDemoSong() } } label: {
+                Label("TRY A DEMO SONG", systemImage: "play.circle")
+                    .font(.system(size: 12, weight: .semibold))
+                    .tracking(0.6)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 44)
+                    .overlay(RoundedRectangle(cornerRadius: 6).stroke(Neon.controlBorder))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Neon.text)
+            .disabled(show.isImporting)
+            .accessibilityHint("Adds a one-minute song with cues and stems")
             #if os(macOS)
             Text("or drop files onto the window").font(.system(size: 11)).foregroundStyle(Neon.dim)
             #endif

@@ -1,0 +1,56 @@
+# Builds the store configuration, runs the core tests and takes the iPad store screenshots.
+# Runs only for pushes to the release branch, or by hand. No signing and no secrets.
+name: Store check
+on:
+  push:
+    branches: [store-release-1.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: store-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Core tests
+        working-directory: Packages/NeonCueKit
+        run: swift test 2>&1 | tail -n 150
+        shell: bash -eo pipefail {0}
+  builds:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && brew install xcodegen && xcodegen generate
+      - name: Release build, iPad
+        shell: bash -eo pipefail {0}
+        run: |
+          xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | grep -E "error:|warning:|note: BUNDLE|BUILD" | sort -u | head -60
+          APP=build/dd/Build/Products/Release-iphoneos/MIXZA.app
+          ls "$APP"; du -sh "$APP"
+          test ! -e "$APP/HTDemucs6s.mlmodelc" && test ! -e "$APP/yt-dlp"
+          test -e "$APP/PrivacyInfo.xcprivacy"
+          plutil -p "$APP/Info.plist" | grep -E "ShortVersion|MinimumOS|MIXZA|Encryption"
+      - name: Release build, Mac
+        shell: bash -eo pipefail {0}
+        run: |
+          xcodebuild -project NeonCue.xcodeproj -scheme NeonCue -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | grep -E "error:|warning:|note: BUNDLE|BUILD" | sort -u | head -60
+          R=build/dd/Build/Products/Release/MIXZA.app/Contents/Resources
+          test ! -e "$R/HTDemucs6s.mlmodelc" && test ! -e "$R/yt-dlp"
+      - name: Store screenshots, iPad 13"
+        shell: bash -eo pipefail {0}
+        run: scripts/store-screenshots.sh build/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: store-screenshots
+          path: build/screenshots
+          if-no-files-found: warn

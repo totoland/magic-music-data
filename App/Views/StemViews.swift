@@ -307,11 +307,14 @@ struct StemTools: View {
                 StemsModeSwitch(song: song)
                 stemMenu
             } else {
-                Button { Task { await show.splitStemsWithAI() } } label: {
-                    Label("AI SPLIT", systemImage: "wand.and.stars")
+                // Hidden when the build has no model, so a store build never shows a dead button.
+                if show.canSplitStems {
+                    Button { Task { await show.splitStemsWithAI() } } label: {
+                        Label("AI SPLIT", systemImage: "wand.and.stars")
+                    }
+                    .disabled(busy)
+                    .help(splitHelp)
                 }
-                .disabled(!show.canSplitStems || busy)
-                .help(splitHelp)
 
                 Button { isImporterPresented = true } label: {
                     Label("STEM FILES…", systemImage: "square.3.layers.3d")
@@ -332,7 +335,7 @@ struct StemTools: View {
                             titleVisibility: .visible) {
             Button("Delete Stems", role: .destructive) { show.deleteStems() }
         } message: {
-            Text("The stem files, mutes and levels are removed; getting them back means splitting again. "
+            Text("The stem files, mutes and levels are removed; getting them back means adding them again. "
                  + "To just hear the original, use FULL MIX instead.")
         }
         .confirmationDialog("Split \u{201C}\(song.title)\u{201D} again?", isPresented: $confirmsResplit,
@@ -372,11 +375,9 @@ struct StemTools: View {
     }
 
     private var splitHelp: String {
-        show.canSplitStems
-            ? "Split this song into 6 stems on this device (Demucs AI): vocals, drums, bass, guitar, piano, other. "
-              + "Takes about 1/8 of the song's length on an M-series chip; playback is blocked meanwhile. "
-              + "Done once per song: the stems are saved."
-            : "AI model not bundled in this build: run tools/coreml/convert_htdemucs.py, then xcodegen generate"
+        "Split this song into 6 stems on this device (Demucs AI): vocals, drums, bass, guitar, piano, other. "
+            + "Takes about 1/8 of the song's length on an M-series chip; playback is blocked meanwhile. "
+            + "Done once per song: the stems are saved."
     }
 }
 

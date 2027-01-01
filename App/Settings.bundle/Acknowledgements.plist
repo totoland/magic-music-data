@@ -6,7 +6,7 @@
 	<array>
 		<dict>
 			<key>FooterText</key>
-			<string>AI SPLIT uses the htdemucs_6s model from Demucs by Meta Platforms, Inc., converted to Core ML. Separation runs on this device; nothing is uploaded.
+			<string>MIXZA includes code ported from Demucs by Meta Platforms, Inc. (stem separation signal processing).
 
 MIT License
 

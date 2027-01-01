@@ -14,12 +14,16 @@ import NeonCueKit
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugStemLevels YES -debugStemGain 3
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugEditMode YES -debugFullMix YES
 ///   xcrun simctl launch <udid> com.totoland.magicmusic -debugTranspose 2
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugDemoSong YES   (empty library only)
+///   xcrun simctl launch <udid> com.totoland.magicmusic -debugAbout YES
 /// Never compiled into release builds.
 @MainActor
 enum DebugLaunchHooks {
     static func run(_ show: ShowController, ui: UIState) async {
         let defaults = UserDefaults.standard
         try? await Task.sleep(for: .milliseconds(600))
+        if defaults.bool(forKey: "debugDemoSong"), show.library.songs.isEmpty { await show.importDemoSong() }
+        if defaults.bool(forKey: "debugAbout") { ui.isAboutPresented = true }
         if defaults.bool(forKey: "debugLinkSheet") { ui.isLinkSheetPresented = true }
         #if os(macOS)
         // -debugRunYTDLP "--version" → runs the bundled helper inside the sandbox, prints its output.

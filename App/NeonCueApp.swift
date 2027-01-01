@@ -72,6 +72,7 @@ final class UIState {
     var isLinkSheetPresented = false
     var isSetlistPresented = false
     var isOutputSheetPresented = false
+    var isAboutPresented = false
     /// Level row under each stem pad (view state; the levels themselves are saved per song).
     var showsStemLevels = UserDefaults.standard.bool(forKey: "showsStemLevels") {
         didSet { UserDefaults.standard.set(showsStemLevels, forKey: "showsStemLevels") }
@@ -120,6 +121,9 @@ struct ShowCommands: Commands {
     let ui: UIState
 
     var body: some Commands {
+        CommandGroup(after: .appInfo) {
+            Button("Privacy & Support…") { ui.isAboutPresented = true }
+        }
         CommandGroup(replacing: .newItem) {
             Button("Import Audio…") { ui.isImporterPresented = true }
                 .keyboardShortcut("o")

@@ -109,7 +109,7 @@ public enum LinkImportError: LocalizedError, Equatable {
         case .httpStatus(let code): "server answered \(code)"
         case .webPage: "link opens a web page, not an audio file (share it as a direct download)"
         case .notAudio: "downloaded file is not playable audio"
-        case .youtubeUnavailable: "YouTube import is only in the Mac app"
+        case .youtubeUnavailable: "video sites aren't supported, use a link to an audio file"
         case .youtubeFailed(let message): message
         }
     }

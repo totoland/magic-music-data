@@ -768,6 +768,25 @@ public final class ShowController {
             : "IMPORTED \(imported.count) / FAILED: \(failed.joined(separator: ", "))"
     }
 
+    /// Adds a short synthesized song with cues and stems (`DemoSong`), so the app can be tried
+    /// without any audio files. Append-only like file import, so it's allowed under Stage Lock.
+    public func importDemoSong() async {
+        guard !isImporting else { return }
+        isImporting = true
+        defer { isImporting = false }
+        status = "MAKING THE DEMO SONG…"
+        let store = self.store
+        do {
+            let song = try await Task.detached(priority: .userInitiated) { try store.importDemoSong() }.value
+            library.songs.append(song)
+            persist()
+            if currentSongID == nil { load(songID: song.id, announce: false) }
+            status = "DEMO SONG READY / TAP A CUE PAD"
+        } catch {
+            status = "DEMO SONG FAILED / \(error.localizedDescription.uppercased())"
+        }
+    }
+
     // MARK: - Import from a link (YouTube on Mac, Dropbox, Google Drive, direct files)
 
     /// Fetches links for `importFromLink`. The app swaps in one with YouTube support on Mac.
@@ -788,14 +807,16 @@ public final class ShowController {
         do {
             link = try AudioLink.parse(text)
         } catch .youtubeNeedsVideo {
-            status = "LINK / PASTE ONE YOUTUBE VIDEO, NOT A PLAYLIST OR CHANNEL"
+            status = linkDownloader.supportsYouTube
+                ? "LINK / PASTE ONE YOUTUBE VIDEO, NOT A PLAYLIST OR CHANNEL"
+                : "LINK / VIDEO SITES AREN'T SUPPORTED, USE AN AUDIO FILE"
             return false
         } catch {
             status = "LINK / NOT A WEB LINK"
             return false
         }
         if link.isYouTube && !linkDownloader.supportsYouTube {
-            status = "YOUTUBE IMPORT IS ONLY IN THE MAC APP"
+            status = "LINK / VIDEO SITES AREN'T SUPPORTED, USE AN AUDIO FILE"
             return false
         }
 

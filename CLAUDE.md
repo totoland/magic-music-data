@@ -44,6 +44,13 @@ On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it
 ~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py && xcodegen generate
 ```
 
+Spleeter (trial, `docs/adr/0004-spleeter.md`): MIT with its weights, so every configuration bundles it when `Models/Spleeter4.mlpackage` exists, and it wins over Demucs (`-useDemucs YES` switches back in Debug):
+
+```bash
+~/.venvs/demucs/bin/python tools/coreml/convert_spleeter.py && xcodegen generate
+scripts/compare-stems.sh song.wav    # Spleeter and Demucs side by side
+```
+
 YouTube import (Mac only; ~124 MB yt-dlp folder build in gitignored `Vendor/`; without it the app builds and YouTube links are refused):
 
 ```bash

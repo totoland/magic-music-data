@@ -53,6 +53,7 @@ jobs:
             /usr/bin/time -l "$CLI" Models/Spleeter4.mlpackage build/trial/four-minutes.wav "build/trial/long$run" 2>&1 \
               | grep -E "real time|real|maximum resident|peak memory"
           done
+          "$CLI" Models/Spleeter4.mlpackage build/trial/example.wav build/trial/listen --no-vocals
           cmp build/trial/long1/vocals.wav build/trial/long2/vocals.wav && echo "two runs are identical"
       - name: Store build with the model
         run: |

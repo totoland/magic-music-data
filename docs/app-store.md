@@ -24,7 +24,11 @@ to everything in the app, and a model inside a paid app is a commercial use.
 So `BUNDLE_AI_MODEL=NO` in Release, and AI SPLIT is hidden when the model is missing. Debug builds on
 your own devices still include it. Users can attach stems made elsewhere (STEM FILES…).
 
-Ways back in, in order of effort:
+**Trial on branch `spleeter-trial`:** Deezer's Spleeter, MIT including its weights, puts AI SPLIT back with
+4 stems ([ADR 0004](adr/0004-spleeter.md)). If it ships, add AI SPLIT to `store/listing.md` and the review
+notes, and run the memory check below on a real iPad.
+
+Other ways back in, in order of effort:
 
 1. Written permission for the weights from the author (Hugging Face `adefossez/HTDemucs` carries an
    MIT tag, but the question there about commercial use had no answer when checked).

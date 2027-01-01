@@ -16,7 +16,7 @@ func option(_ name: String) -> Int? {
 }
 
 guard CommandLine.arguments.count >= 4 else {
-    print("usage: NeonCueStemSplit <model.mlpackage|.mlmodelc> <audio file> <output folder> [--margin n] [--extension n]")
+    print("usage: NeonCueStemSplit <model.mlpackage|.mlmodelc> <audio file> <output folder> [--margin n] [--extension n] [--no-vocals]")
     exit(1)
 }
 let model = URL(filePath: CommandLine.arguments[1])
@@ -41,3 +41,28 @@ let stems = try separator.separate(input: input, into: output) { _ in }
 let took = Date().timeIntervalSince(started)
 print(String(format: "%@: %.1f s of audio in %.1f s (%.1fx real time)", model.lastPathComponent, seconds, took, seconds / took))
 for stem in stems { print("  \(stem.path)") }
+
+// --no-vocals: also writes the song minus its vocal stem, as muting VOCALS sounds in the app.
+if CommandLine.arguments.contains("--no-vocals") {
+    let parts = stems.filter { $0.lastPathComponent != "vocals.wav" }
+    let files = try parts.map { try AVAudioFile(forReading: $0) }
+    guard let first = files.first else { exit(1) }
+    let target = output.appending(path: "no-vocals.wav")
+    let writer = try AVAudioFile(forWriting: target, settings: first.fileFormat.settings)
+    let chunk: AVAudioFrameCount = 65_536
+    while first.framePosition < first.length {
+        guard let sum = AVAudioPCMBuffer(pcmFormat: first.processingFormat, frameCapacity: chunk),
+              let part = AVAudioPCMBuffer(pcmFormat: first.processingFormat, frameCapacity: chunk) else { break }
+        try first.read(into: sum, frameCount: chunk)
+        for file in files.dropFirst() {
+            try file.read(into: part, frameCount: chunk)
+            for ch in 0..<Int(sum.format.channelCount) {
+                for i in 0..<Int(min(sum.frameLength, part.frameLength)) {
+                    sum.floatChannelData![ch][i] += part.floatChannelData![ch][i]
+                }
+            }
+        }
+        try writer.write(from: sum)
+    }
+    print("  \(target.path)")
+}

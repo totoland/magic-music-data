@@ -30,6 +30,9 @@ shot() { # name, wait seconds, launch arguments…
   xcrun simctl launch "$udid" "$bundle" "$@" >/dev/null
   sleep "$wait"
   xcrun simctl io "$udid" screenshot --type=png "$out/$name.png" >/dev/null 2>&1
+  # App Store Connect refuses screenshots with an alpha channel, and simctl's PNGs have one.
+  sips -s format jpeg -s formatOptions 95 "$out/$name.png" --out "$out/$name.jpg" >/dev/null
+  rm "$out/$name.png"
   echo "✔ $name"
 }
 

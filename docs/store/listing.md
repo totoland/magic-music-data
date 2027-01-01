@@ -115,7 +115,7 @@ MIXZA ไม่มีเพลงมาให้ โปรดนำเข้า�
 | Age rating | Answer the questionnaire yourself: the app has no user-generated content sharing, chat, web browsing, ads or gambling |
 | Content rights | Contains no third-party content (the demo song is synthesized by the app) |
 | Encryption | Exempt, already declared in `App/Info.plist` |
-| Screenshots | `scripts/store-screenshots.sh`: 13" iPad, 2064×2752 |
+| Screenshots | `docs/screenshots/store/` (13" iPad, 2064×2752), retaken by `scripts/store-screenshots.sh` |
 
 ## Notes for App Review
 

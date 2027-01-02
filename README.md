@@ -24,7 +24,7 @@ Stack and rationale: [docs/adr/0001-stack.md](docs/adr/0001-stack.md) · Stems: 
 | `scripts/seed-demo-library.swift` | Synthesises 4 demo tracks + `library.json` (song 1 also ships as drums/bass/keys stems) |
 | `scripts/split-stems.sh` | AI stem separation with the Demucs CLI, locally on the Mac |
 | `scripts/fetch-yt-dlp.sh` | Downloads + checksum-verifies the yt-dlp folder build into `Vendor/yt-dlp/` (gitignored) for YouTube import on Mac |
-| `tools/coreml/convert_htdemucs.py` | Converts Demucs to the Core ML model behind in-app AI SPLIT (`Models/`, gitignored) |
+| `tools/coreml/convert_*.py` | Convert the two Core ML models behind in-app AI SPLIT (`Models/`, gitignored) |
 
 ## Build & test
 
@@ -76,23 +76,26 @@ mutable live (also under Stage Lock); mutes are saved per song. The full mix sta
 waveform, Auto BPM, and as the fallback if a stem file goes missing.
 
 **In the app:** select the song → unlock (`⌘L`) → **AI SPLIT** (once per song; the stems are saved). The song is split on the device
-into 6 stems (vocals, drums, bass, guitar, piano, other) with [Demucs](https://github.com/facebookresearch/demucs)
-(MIT) converted to Core ML. An 89 s song takes ~15 s on an M-series Mac; playback is blocked
+into 6 stems (vocals, drums, bass, guitar, piano, other) by two MIT-licensed models from
+[ZFTurbo](https://github.com/ZFTurbo/Music-Source-Separation-Training) converted to Core ML: MVSep Mega 53,
+and SC-Former Small for the drums ([why](docs/adr/0004-stem-model.md)). A 3-minute song takes about 2 minutes on an M3 MacBook; playback is blocked
 until it finishes or you press CANCEL. All stems on = the original mix.
 
-The 146 MB model isn't in git. Build it once (needs the Demucs venv below), then regenerate the project:
+The models (175 MB) aren't in git. Download the weights (1.4 GB and 40 MB; commands at the top of each
+script), convert them once, then regenerate the project:
 
 ```bash
-~/.venvs/demucs/bin/pip install coremltools
-~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py   # → Models/HTDemucs6s.mlpackage
+python3.11 -m venv ~/.venvs/coreml && ~/.venvs/coreml/bin/pip install torch coremltools pyyaml
+~/.venvs/coreml/bin/python tools/coreml/convert_mega53.py     # → Models/Mega53Stems.mlpackage
+~/.venvs/coreml/bin/python tools/coreml/convert_scformer.py   # → Models/SCFormerDrums.mlpackage
 xcodegen generate
 ```
 
-Without it the app still builds; AI SPLIT is disabled.
+Without both the app still builds; AI SPLIT is disabled.
 
 **Outside the app** (other models, or stems from elsewhere):
 
-1. Make stems — Demucs CLI, runs locally:
+1. Make stems — Demucs CLI, runs locally (its weights are for research only: not for anything you sell):
    ```bash
    python3.11 -m venv ~/.venvs/demucs && ~/.venvs/demucs/bin/pip install demucs soundfile   # once, ~1 GB (needs ffmpeg: brew install ffmpeg)
    scripts/split-stems.sh "Night Runner.wav"              # 6 stems: vocals drums bass guitar piano other
@@ -166,7 +169,7 @@ WAV via Dropbox/Drive for the show; YouTube audio is lossy AAC.
 
 ## App Store
 
-Release builds are store-ready (privacy manifest, export compliance, no yt-dlp, Demucs credits).
+Release builds are store-ready (privacy manifest, export compliance, no yt-dlp, model credits).
 Checklist, archive commands and App Review notes: [`docs/app-store.md`](docs/app-store.md).
 Privacy policy to publish: [`docs/privacy-policy.md`](docs/privacy-policy.md).
 

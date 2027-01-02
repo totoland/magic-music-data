@@ -27,7 +27,7 @@ targets:
           - "*.entitlements"
           - "Credits.html"
           - "Settings.bundle"
-      # Acknowledgements (Demucs, MIT): Mac shows Credits.html in About MIXZA; iPad shows
+      # Acknowledgements (AI SPLIT models, MIT): Mac shows Credits.html in About MIXZA; iPad shows
       # Settings.bundle in the Settings app (Settings → MIXZA → Acknowledgements).
       - path: App/Credits.html
         destinationFilters: [macOS]
@@ -36,24 +36,27 @@ targets:
     dependencies:
       - package: NeonCueKit
     postCompileScripts:
-      # On-device AI stem model (146 MB, gitignored), written by tools/coreml/convert_htdemucs.py.
-      # Compiled into the app only when present; without it the app builds and AI SPLIT is disabled.
-      - name: Bundle AI stem model (optional)
+      # On-device AI stem models (about 175 MB, gitignored), written by tools/coreml/convert_mega53.py
+      # and convert_scformer.py. AI SPLIT needs both; without them the app builds and it is disabled.
+      - name: Bundle AI stem models (optional)
         basedOnDependencyAnalysis: false
         script: |
-          MODEL="$SRCROOT/Models/HTDemucs6s.mlpackage"
           DEST="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
-          if [ ! -d "$MODEL" ]; then
-            echo "note: Models/HTDemucs6s.mlpackage not found; building without AI stem split"
-            rm -rf "$DEST/HTDemucs6s.mlmodelc"
-            exit 0
-          fi
-          if [ -d "$DEST/HTDemucs6s.mlmodelc" ] && [ "$DEST/HTDemucs6s.mlmodelc" -nt "$MODEL/Manifest.json" ]; then
-            exit 0
-          fi
-          mkdir -p "$DEST"
-          xcrun coremlcompiler compile "$MODEL" "$DEST"
-          touch "$DEST/HTDemucs6s.mlmodelc"
+          rm -rf "$DEST/HTDemucs6s.mlmodelc"   # the model before Mega 53, left in older build folders
+          for NAME in Mega53Stems SCFormerDrums; do
+            MODEL="$SRCROOT/Models/$NAME.mlpackage"
+            if [ ! -d "$MODEL" ]; then
+              echo "note: Models/$NAME.mlpackage not found; AI stem split will be disabled"
+              rm -rf "$DEST/$NAME.mlmodelc"
+              continue
+            fi
+            if [ -d "$DEST/$NAME.mlmodelc" ] && [ "$DEST/$NAME.mlmodelc" -nt "$MODEL/Manifest.json" ]; then
+              continue
+            fi
+            mkdir -p "$DEST"
+            xcrun coremlcompiler compile "$MODEL" "$DEST"
+            touch "$DEST/$NAME.mlmodelc"
+          done
       # YouTube import (Mac only): scripts/fetch-yt-dlp.sh unpacks yt-dlp's folder build into
       # Vendor/yt-dlp (gitignored). Copied to Contents/Resources/yt-dlp; every Mach-O is signed and
       # the executable inherits the app sandbox. Debug bundles it when present; Release never does

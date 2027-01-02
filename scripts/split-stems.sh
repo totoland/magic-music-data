@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# AI stem separation for NEON//CUE with Demucs (Meta, MIT license), run locally on the Mac.
+# AI stem separation for NEON//CUE with Demucs (Meta), run locally on the Mac.
+# Demucs' code is MIT, but its author says the trained weights are for research only: use this for
+# your own tests, never for stems or builds you sell. The app itself uses other models (ADR 0004).
 #
 #   scripts/split-stems.sh "<song.wav|mp3|m4a|flac>" [model] [output dir]
 #

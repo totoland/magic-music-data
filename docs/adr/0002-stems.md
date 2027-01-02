@@ -1,6 +1,7 @@
 # ADR 0002 — Per-song stems with live mute
 
-- Status: Accepted (user decision, 2026-12-02)
+- Status: Accepted (user decision, 2026-12-02). The separation model below (Demucs) was replaced on
+  2027-01-02 by [ADR 0004](0004-stem-model.md): its weights can't be used commercially.
 - Supersedes: the "single file per song, no stems/multitrack" rule in HANDOFF.md and ADR 0001
 
 ## Context
@@ -24,10 +25,10 @@ to be a playback feature, not only a prep step.
 | Live rules | Stem mute and level are performance controls: allowed under Stage Lock (like metronome). Attaching/replacing/deleting stems and the STEMS / FULL MIX switch are setup: edit mode **and** stopped. |
 | Validation | All-or-nothing attach, max 8 stems, each within ±2 s of the song length; otherwise nothing changes. |
 | Controls | Mac keys `Q W E R T Y U I` (row under cue keys 1–9) mute; `⇧` + key raises that stem 1 dB, `⌥` + key lowers it 1 dB (added 2026-12-05); iPad stem pads fire on touch-down when locked. |
-| Separation | **In the app (AI SPLIT, edit mode, stopped)** on Mac and iPad: Demucs `htdemucs_6s` (MIT) converted to Core ML, see "In-app separation" below. Alternatives that attach the same way: `scripts/split-stems.sh` (Demucs CLI), Logic's Stem Splitter, a producer's multitrack export. |
+| Separation | **In the app (AI SPLIT, edit mode, stopped)** on Mac and iPad: two models converted to Core ML, see [ADR 0004](0004-stem-model.md). Alternatives that attach the same way: `scripts/split-stems.sh` (Demucs CLI), Logic's Stem Splitter, a producer's multitrack export. |
 | Exact sum | Measured on a real 89 s song: raw Demucs stems sum to the mix with a −16.6 dB residual (no gain/offset error — model error). The script folds mix − Σ stems into OTHER (float WAV) → −72 dB, so "all stems on" sounds like the original. Trade-off: leftovers the model missed are muted with OTHER, not with their own part. |
 
-## In-app separation (added 2026-12-02, user choice "B")
+## In-app separation (added 2026-12-02, user choice "B"; model superseded by ADR 0004)
 
 The user expected STEMS to split the song itself, so the model ships inside the app.
 

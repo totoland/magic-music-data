@@ -11,32 +11,38 @@ public protocol StemSeparating: Sendable {
     func separate(input: URL, into directory: URL, progress: @escaping @Sendable (Double) -> Void) throws -> [URL]
 }
 
-/// Shape of a Demucs (HTDemucs) network: one fixed-length stereo segment in, `sources` out.
-public struct DemucsConfiguration: Sendable, Equatable {
+/// Shape of a separation network: one fixed-length stereo segment in, one mask per source out.
+public struct RoFormerConfiguration: Sendable, Equatable {
     public var sources: [String]
-    public var sampleRate: Double = 44_100
-    /// Training segment length in samples (7.8 s for htdemucs_6s).
+    public var sampleRate: Double
+    /// Segment length in samples: even, because segments overlap by half.
     public var segmentLength: Int
-    public var nfft: Int = 4096
-    public var hop: Int = 1024
-    public var frames: Int { (segmentLength + hop - 1) / hop }
-    public var bins: Int { nfft / 2 }
+    public var nfft: Int
+    public var hop: Int
+    public var framing: SpectrogramFraming
+    /// Mega 53 never outputs DC (`zero_dc`).
+    public var dropsDC: Bool
+    public var frames: Int { framing.frames(length: segmentLength, nfft: nfft, hop: hop) }
+    public var bins: Int { framing.bins(nfft: nfft) }
 
-    public init(sources: [String], sampleRate: Double = 44_100, segmentLength: Int, nfft: Int = 4096, hop: Int = 1024) {
+    public init(sources: [String], sampleRate: Double = 44_100, segmentLength: Int, nfft: Int = 2048, hop: Int = 512,
+                framing: SpectrogramFraming = .centered) {
         self.sources = sources
         self.sampleRate = sampleRate
         self.segmentLength = segmentLength
         self.nfft = nfft
         self.hop = hop
+        self.framing = framing
+        dropsDC = framing == .centered
     }
 }
 
-/// The neural part of HTDemucs (see tools/coreml/convert_htdemucs.py).
-public protocol DemucsNetwork: Sendable {
-    func configuration() throws -> DemucsConfiguration
-    /// `mix`: [2, segmentLength]; `spec`: [4, bins, frames] = [L.re, L.im, R.re, R.im].
-    /// Returns `spec`: [sources, 4, bins, frames] and `wave`: [sources, 2, segmentLength].
-    func predict(mix: [Float], spec: [Float]) throws -> (spec: [Float], wave: [Float])
+/// The neural part of the separator (see tools/coreml).
+public protocol RoFormerNetwork: Sendable {
+    func configuration() throws -> RoFormerConfiguration
+    /// `spec`: `[frames, bins, 2 channels, re/im]`. Returns complex masks in the same layout, one
+    /// per source: `[sources, frames, bins, 2, 2]`.
+    func predict(spec: [Float]) throws -> [Float]
 }
 
 public enum StemSeparationError: LocalizedError {
@@ -55,195 +61,200 @@ public enum StemSeparationError: LocalizedError {
     }
 }
 
-/// HTDemucs separation, matching `demucs.apply.apply_model(model, mix, shifts=0, split=True,
-/// overlap=0.25)` with the CLI's track normalization:
-/// - the track is normalized by the mean/std of its mono sum, and de-normalized after;
-/// - 7.8 s segments at 75 % stride, each padded with real context (zeros past the ends);
-/// - outputs are blended with triangular weights.
+/// Separation with one or more networks that share a segment length. The app uses two: MVSep Mega 53
+/// for vocals, bass, guitar and piano, and SC-Former for drums, which Mega 53 loses in dense mixes.
+/// - segments overlap by half and are blended with a Hann window;
+/// - the song is reflect-padded by half a segment, so its first and last samples are also
+///   covered by two segments;
+/// - source = iSTFT(mask × STFT(mix)).
+///
+/// No network makes OTHER. It is mix − Σ sources, so all stems on = the original
+/// (see ADR 0002).
 ///
 /// Finished regions are written as soon as no later segment overlaps them, so memory stays
-/// at about the decoded song plus a few segments.
-///
-/// `foldResidual`: Demucs stems don't sum back to the mix exactly. With this on (the default)
-/// mix − Σ stems is added to OTHER, so all stems on = the original (see ADR 0002).
-public struct DemucsSeparator: StemSeparating {
-    public let network: DemucsNetwork
-    public var overlap: Double = 0.25
-    public var foldResidual = true
+/// at about the decoded song plus one segment.
+public struct RoFormerSeparator: StemSeparating {
+    public let networks: [any RoFormerNetwork]
+    /// Order of the files, and so of the stem pads. Anything else follows in network order.
+    static let order = ["vocals", "drums", "bass", "guitar", "piano"]
 
-    public init(network: DemucsNetwork, foldResidual: Bool = true) {
-        self.network = network
-        self.foldResidual = foldResidual
+    public init(networks: [any RoFormerNetwork]) {
+        self.networks = networks
+    }
+
+    private struct Part {
+        let network: any RoFormerNetwork
+        let config: RoFormerConfiguration
+        let spectrogram: RoFormerSpectrogram
+        /// Index of this network's first source among all sources.
+        let offset: Int
+        var spec: [Float]
+    }
+
+    private func makeParts() throws -> [Part] {
+        var parts: [Part] = [], offset = 0
+        for network in networks {
+            let config = try network.configuration(), first = parts.first?.config ?? config
+            guard config.segmentLength % 2 == 0, config.segmentLength == first.segmentLength, config.sampleRate == first.sampleRate,
+                  let spectrogram = RoFormerSpectrogram(nfft: config.nfft, hop: config.hop, length: config.segmentLength,
+                                                        framing: config.framing) else {
+                throw StemSeparationError.modelMismatch("segment \(config.segmentLength) / nfft \(config.nfft) / hop \(config.hop)")
+            }
+            parts.append(Part(network: network, config: config, spectrogram: spectrogram, offset: offset,
+                              spec: [Float](repeating: 0, count: spectrogram.count)))
+            offset += config.sources.count
+        }
+        return parts
     }
 
     public func separate(input: URL, into directory: URL, progress: @escaping @Sendable (Double) -> Void) throws -> [URL] {
-        let config = try network.configuration()
-        guard let spectrogram = DemucsSpectrogram(nfft: config.nfft, hop: config.hop, length: config.segmentLength) else {
-            throw StemSeparationError.modelMismatch("nfft \(config.nfft) / hop \(config.hop)")
-        }
+        var parts = try makeParts()
+        guard let config = parts.first?.config else { throw StemSeparationError.modelMissing }
+        let segment = config.segmentLength, half = segment / 2
         let mix = try StemAudioIO.readStereo(input, sampleRate: config.sampleRate)
         let count = mix[0].count
         guard count > 0 else { throw StemSeparationError.emptyAudio }
         try Task.checkCancellation()
 
-        let (mean, std) = Self.monoStatistics(mix)
-        // Hot loops use vDSP so Debug builds (run from Xcode) stay close to Release speed.
-        let normalized = mix.map { vDSP.divide(vDSP.add(-mean, $0), std) }
-
-        let segment = config.segmentLength
-        let stride = Int((1 - overlap) * Double(segment))
-        let offsets = Array(Swift.stride(from: 0, to: count, by: stride))
-        let weight = Self.transitionWeights(segment)
-        let sourceCount = config.sources.count
-        let otherIndex = config.sources.firstIndex(of: "other")
-
+        let sources = parts.flatMap(\.config.sources)
+        let sourceCount = sources.count
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let urls = config.sources.map { directory.appending(path: "\($0).wav") }
+        let urls = (sources + ["other"]).map { directory.appending(path: "\($0).wav") }
         let writers = try urls.map { try StemAudioIO.makeWriter($0, sampleRate: config.sampleRate) }
 
-        let frames = config.frames, bins = config.bins
-        let planeSize = bins * frames
-        // Rolling accumulators covering [offset, offset + segment).
-        var accumulated = [[Float]](repeating: [Float](repeating: 0, count: segment), count: sourceCount * 2)
-        var weightSum = [Float](repeating: 0, count: segment)
-        var segmentMix = [Float](repeating: 0, count: 2 * segment)
-        var spec = [Float](repeating: 0, count: 4 * planeSize)
-        var branch = [Float](repeating: 0, count: segment)
+        let window = Self.blendWindow(segment)
+        // Every sample is covered by the second half of one segment and the first half of the next.
+        let blendSum = vDSP.add(window[0..<half], window[half..<segment])
+        // Segment k covers song samples [(k − 1) · half, (k + 1) · half).
+        let segmentCount = (count + half - 1) / half + 1
+
+        var segmentMix = [[Float]](repeating: [Float](repeating: 0, count: segment), count: 2)
+        var output = segmentMix[0]
+        /// Second half of the previous segment, already windowed: [source × channel][half].
+        var tail = [[Float]](repeating: [Float](repeating: 0, count: half), count: sourceCount * 2)
 
         progress(0)
-        for (k, offset) in offsets.enumerated() {
+        for k in 0..<segmentCount {
             try Task.checkCancellation()
-            let chunk = min(count - offset, segment)
-            // TensorChunk.padded: centre the chunk, take real context around it, zeros past the ends.
-            let delta = segment - chunk
-            let start = offset - delta / 2
-            let from = max(0, start), to = min(count, start + segment)
-            for ch in 0..<2 {
-                let base = ch * segment
-                segmentMix.replaceSubrange(base..<(base + segment), with: repeatElement(0, count: segment))
-                segmentMix.replaceSubrange((base + from - start)..<(base + to - start), with: normalized[ch][from..<to])
+            let start = (k - 1) * half
+            for channel in 0..<2 {
+                Self.copySegment(of: mix[channel], from: start, padding: half, into: &segmentMix[channel])
             }
-            for ch in 0..<2 {
-                segmentMix.withUnsafeBufferPointer { m in
-                    spec.withUnsafeMutableBufferPointer { s in
-                        spectrogram.forward(UnsafeBufferPointer(rebasing: m[(ch * segment)..<((ch + 1) * segment)]),
-                                            re: s.baseAddress! + (2 * ch) * planeSize,
-                                            im: s.baseAddress! + (2 * ch + 1) * planeSize)
+            // Song samples finished by this segment: [start, start + ready). Nothing for the first one.
+            let ready = k == 0 ? 0 : min(half, count - start)
+            var other = (0..<2).map { ready == 0 ? [] : Array(mix[$0][start..<(start + ready)]) }
+
+            for p in parts.indices {
+                let spectrogram = parts[p].spectrogram
+                for channel in 0..<2 {
+                    segmentMix[channel].withUnsafeBufferPointer { m in
+                        parts[p].spec.withUnsafeMutableBufferPointer { spectrogram.forward(m, channel: channel, into: $0.baseAddress!) }
                     }
                 }
-            }
-
-            let out = try network.predict(mix: segmentMix, spec: spec)
-            guard out.spec.count == sourceCount * 4 * planeSize, out.wave.count == sourceCount * 2 * segment else {
-                throw StemSeparationError.modelMismatch("output size")
-            }
-
-            // source = time branch + iSTFT(spectral branch), centre-trimmed to the chunk,
-            // accumulated with the blend weight.
-            let trim = delta / 2
-            for s in 0..<sourceCount {
-                for ch in 0..<2 {
-                    out.spec.withUnsafeBufferPointer { sp in
-                        branch.withUnsafeMutableBufferPointer { b in
-                            let base = sp.baseAddress! + (s * 4 + 2 * ch) * planeSize
-                            spectrogram.inverse(re: base, im: base + planeSize, into: b.baseAddress!)
-                        }
-                    }
-                    out.wave.withUnsafeBufferPointer { w in
-                        branch.withUnsafeMutableBufferPointer { b in
-                            accumulated[s * 2 + ch].withUnsafeMutableBufferPointer { acc in
-                                let n = vDSP_Length(chunk)
-                                let source = b.baseAddress! + trim
-                                vDSP_vadd(source, 1, w.baseAddress! + (s * 2 + ch) * segment + trim, 1, source, 1, n)
-                                vDSP_vma(source, 1, weight, 1, acc.baseAddress!, 1, acc.baseAddress!, 1, n)
+                let spec = parts[p].spec
+                let masks = try parts[p].network.predict(spec: spec)
+                guard masks.count == parts[p].config.sources.count * spec.count else { throw StemSeparationError.modelMismatch("output size") }
+                var masked = [Float](repeating: 0, count: spec.count)
+                for i in parts[p].config.sources.indices {
+                    let s = parts[p].offset + i
+                    Self.multiply(spec, by: masks, offset: i * spec.count, into: &masked)
+                    var finished: [[Float]] = []
+                    for channel in 0..<2 {
+                        masked.withUnsafeBufferPointer { z in
+                            output.withUnsafeMutableBufferPointer {
+                                spectrogram.inverse(z.baseAddress!, channel: channel, dropDC: parts[p].config.dropsDC, into: $0.baseAddress!)
                             }
                         }
+                        let blended = vDSP.multiply(output, window)
+                        if ready > 0 {
+                            let sum = vDSP.add(tail[s * 2 + channel][0..<ready], blended[0..<ready])
+                            let samples = vDSP.divide(sum, blendSum[0..<ready])
+                            other[channel] = vDSP.subtract(other[channel], samples)
+                            finished.append(samples)
+                        }
+                        tail[s * 2 + channel] = Array(blended[half..<segment])
                     }
+                    if ready > 0 { try StemAudioIO.write(left: finished[0], right: finished[1], to: writers[s]) }
                 }
+                try Task.checkCancellation()
             }
-            weightSum.withUnsafeMutableBufferPointer { ws in
-                vDSP_vadd(ws.baseAddress!, 1, weight, 1, ws.baseAddress!, 1, vDSP_Length(chunk))
-            }
-
-            // Everything before the next segment's start is final: divide by the blend weights and
-            // undo the track normalization.
-            let flush = (k + 1 < offsets.count ? offsets[k + 1] : count) - offset
-            let weights = weightSum[0..<flush]
-            var finished = accumulated.map { channel in
-                vDSP.add(mean, vDSP.multiply(std, vDSP.divide(channel[0..<flush], weights)))
-            }
-            if foldResidual, let other = otherIndex {
-                for ch in 0..<2 {
-                    var residual = Array(mix[ch][offset..<(offset + flush)])
-                    for s in 0..<sourceCount { residual = vDSP.subtract(residual, finished[s * 2 + ch]) }
-                    finished[other * 2 + ch] = vDSP.add(finished[other * 2 + ch], residual)
-                }
-            }
-            for s in 0..<sourceCount {
-                try StemAudioIO.write(left: finished[s * 2], right: finished[s * 2 + 1], to: writers[s])
-            }
-
-            // Slide the accumulators forward by `flush`.
-            for index in accumulated.indices {
-                accumulated[index].removeFirst(flush)
-                accumulated[index].append(contentsOf: repeatElement(0, count: flush))
-            }
-            weightSum.removeFirst(flush)
-            weightSum.append(contentsOf: repeatElement(0, count: flush))
-            progress(Double(k + 1) / Double(offsets.count))
+            if ready > 0 { try StemAudioIO.write(left: other[0], right: other[1], to: writers[sourceCount]) }
+            progress(Double(k + 1) / Double(segmentCount))
         }
-        return urls
+        func rank(_ url: URL) -> Int {
+            let name = url.deletingPathExtension().lastPathComponent
+            return name == "other" ? .max : Self.order.firstIndex(of: name) ?? Self.order.count
+        }
+        return urls.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
     }
 
-    /// Mean and (unbiased) standard deviation of the mono sum, as Demucs normalizes a track.
-    static func monoStatistics(_ stereo: [[Float]]) -> (mean: Float, std: Float) {
-        let n = stereo[0].count
-        var sum = 0.0
-        for i in 0..<n { sum += Double(stereo[0][i] + stereo[1][i]) / 2 }
-        let mean = sum / Double(n)
-        var squares = 0.0
-        for i in 0..<n {
-            let d = Double(stereo[0][i] + stereo[1][i]) / 2 - mean
-            squares += d * d
-        }
-        let std = n > 1 ? (squares / Double(n - 1)).squareRoot() : 0
-        // A silent file would divide by zero; any scale works there.
-        return (Float(mean), std > 1e-8 ? Float(std) : 1)
+    /// Hann window without its zero end points, so the blend never divides by zero.
+    static func blendWindow(_ length: Int) -> [Float] {
+        (0..<length).map { Float(0.5 - 0.5 * cos(2 * Double.pi * Double($0 + 1) / Double(length + 2))) }
     }
 
-    /// apply_model's blend: 1…n/2 then down to 1, divided by the peak (transition_power 1).
-    static func transitionWeights(_ length: Int) -> [Float] {
-        let half = length / 2
-        let peak = Float(max(half, length - half))
-        return (0..<length).map { i in Float(i < half ? i + 1 : length - i) / peak }
+    /// Copies `segment.count` samples starting at `start` (may be negative or run past the end).
+    /// Up to `padding` samples on each side mirror the song; anything further is silence.
+    /// Songs too short to mirror are padded with silence only.
+    static func copySegment(of song: [Float], from start: Int, padding: Int, into segment: inout [Float]) {
+        let n = song.count, mirrors = n > padding
+        for i in segment.indices {
+            let p = start + i
+            if p >= 0 && p < n {
+                segment[i] = song[p]
+            } else if mirrors && p < 0 && p >= -padding {
+                segment[i] = song[-p]
+            } else if mirrors && p >= n && p < n + padding {
+                segment[i] = song[2 * (n - 1) - p]
+            } else {
+                segment[i] = 0
+            }
+        }
+    }
+
+    /// Complex `spec × masks[offset…]`, both interleaved re/im.
+    private static func multiply(_ spec: [Float], by masks: [Float], offset: Int, into result: inout [Float]) {
+        spec.withUnsafeBufferPointer { a in
+            masks.withUnsafeBufferPointer { b in
+                result.withUnsafeMutableBufferPointer { c in
+                    // vDSP only reads from the two inputs.
+                    let ap = UnsafeMutablePointer(mutating: a.baseAddress!)
+                    let bp = UnsafeMutablePointer(mutating: b.baseAddress! + offset)
+                    var x = DSPSplitComplex(realp: ap, imagp: ap + 1)
+                    var y = DSPSplitComplex(realp: bp, imagp: bp + 1)
+                    var z = DSPSplitComplex(realp: c.baseAddress!, imagp: c.baseAddress! + 1)
+                    vDSP_zvmul(&x, 2, &y, 2, &z, 2, vDSP_Length(spec.count / 2), 1)
+                }
+            }
+        }
     }
 }
 
 // MARK: - Core ML network
 
-/// The converted HTDemucs network (`HTDemucs6s.mlmodelc`, built by tools/coreml/convert_htdemucs.py).
-/// Loaded on first use. Runs on the **CPU**, deliberately: on the GPU (macOS 26, M-series) about one
-/// prediction in ten returned a different time-branch output for the same input (20–45 dB SNR
-/// against the other runs), so a song would split slightly differently each time. CPU is
-/// deterministic and matches PyTorch to ~100 dB, at roughly half the GPU speed.
-/// fp16 variants were rejected too (piano −4 dB SDR vs PyTorch on the Neural Engine).
-public final class CoreMLDemucsNetwork: DemucsNetwork, @unchecked Sendable {
+/// A converted network (see `StemModel`; built by the scripts in tools/coreml).
+/// Loaded on first use. Runs on the **GPU**: 24 repeated predictions were bit-identical (M3,
+/// macOS 27) and match PyTorch to 100+ dB, at about 3× the CPU speed. If the GPU fails (iPadOS
+/// refuses GPU work from the background) the segment is redone on the CPU, and so is the rest.
+/// Weights are stored as fp16 (how they were published) but computed in fp32: fp16 arithmetic
+/// broke the drums on the CPU.
+public final class CoreMLRoFormerNetwork: RoFormerNetwork, @unchecked Sendable {
     public let modelURL: URL
-    public let computeUnits: MLComputeUnits
     private let lock = NSLock()
-    private var loaded: (model: MLModel, config: DemucsConfiguration)?
+    private var computeUnits: MLComputeUnits
+    private var loaded: (model: MLModel, config: RoFormerConfiguration)?
 
     /// `modelURL`: a compiled `.mlmodelc` directory.
-    public init(modelURL: URL, computeUnits: MLComputeUnits = .cpuOnly) {
+    public init(modelURL: URL, computeUnits: MLComputeUnits = .cpuAndGPU) {
         self.modelURL = modelURL
         self.computeUnits = computeUnits
     }
 
-    public func configuration() throws -> DemucsConfiguration {
+    public func configuration() throws -> RoFormerConfiguration {
         try load().config
     }
 
-    private func load() throws -> (model: MLModel, config: DemucsConfiguration) {
+    private func load() throws -> (model: MLModel, config: RoFormerConfiguration) {
         lock.lock()
         defer { lock.unlock() }
         if let loaded { return loaded }
@@ -252,44 +263,57 @@ public final class CoreMLDemucsNetwork: DemucsNetwork, @unchecked Sendable {
         options.computeUnits = computeUnits
         let model = try MLModel(contentsOf: modelURL, configuration: options)
         let meta = model.modelDescription.metadata[.creatorDefinedKey] as? [String: String] ?? [:]
+        func number(_ key: String) -> Int? { meta[key].flatMap(Int.init) }
         guard let sources = meta["sources"]?.split(separator: ",").map(String.init), !sources.isEmpty,
-              let segment = meta["segment_samples"].flatMap(Int.init) else {
+              let rate = number("samplerate"), let segment = number("segment_samples"),
+              let nfft = number("nfft"), let hop = number("hop"),
+              let framing = meta["framing"].flatMap(SpectrogramFraming.init) else {
             throw StemSeparationError.modelMismatch("missing metadata")
         }
-        var config = DemucsConfiguration(sources: sources, segmentLength: segment)
-        if let rate = meta["samplerate"].flatMap(Double.init) { config.sampleRate = rate }
-        if let nfft = meta["nfft"].flatMap(Int.init) { config.nfft = nfft }
-        if let hop = meta["hop"].flatMap(Int.init) { config.hop = hop }
+        let config = RoFormerConfiguration(sources: sources, sampleRate: Double(rate), segmentLength: segment, nfft: nfft, hop: hop,
+                                          framing: framing)
         loaded = (model, config)
         return (model, config)
     }
 
-    public func predict(mix: [Float], spec: [Float]) throws -> (spec: [Float], wave: [Float]) {
-        let (model, config) = try load()
-        // Core ML hands back autoreleased output buffers (tens of MB per segment). The split runs
-        // on a background task with no run loop draining a pool, so without this every segment's
-        // outputs live until the whole song is done: memory grew with song length (0.9 → 1.8 GB
-        // on a 5:18 song).
-        return try autoreleasepool {
-            let mixArray = try Self.multiArray(mix, shape: [1, 2, config.segmentLength])
-            let specArray = try Self.multiArray(spec, shape: [1, 4, config.bins, config.frames])
-            let input = try MLDictionaryFeatureProvider(dictionary: ["mix": mixArray, "spec": specArray])
-            let output = try model.prediction(from: input)
-            guard let specOut = output.featureValue(for: "spec_out")?.multiArrayValue,
-                  let waveOut = output.featureValue(for: "wave_out")?.multiArrayValue else {
-                throw StemSeparationError.modelMismatch("outputs")
-            }
-            return (Self.floats(specOut), Self.floats(waveOut))
+    /// Drops the GPU model. False when already on the CPU, so the failure is real.
+    private func fallBackToCPU() -> Bool {
+        lock.withLock {
+            guard computeUnits != .cpuOnly else { return false }
+            computeUnits = .cpuOnly
+            loaded = nil
+            return true
         }
     }
 
-    private static func multiArray(_ values: [Float], shape: [Int]) throws -> MLMultiArray {
-        let array = try MLMultiArray(shape: shape.map { NSNumber(value: $0) }, dataType: .float32)
-        precondition(array.count == values.count)
-        array.withUnsafeMutableBytes { raw, strides in
-            values.withUnsafeBytes { src in raw.copyMemory(from: src) }
+    public func predict(spec: [Float]) throws -> [Float] {
+        do {
+            let masks = try run(spec)
+            if vDSP.sum(masks).isFinite { return masks }
+            guard fallBackToCPU() else { throw StemSeparationError.modelMismatch("invalid output") }
+        } catch {
+            guard fallBackToCPU() else { throw error }
         }
-        return array
+        return try run(spec)
+    }
+
+    private func run(_ spec: [Float]) throws -> [Float] {
+        let (model, config) = try load()
+        // Core ML hands back autoreleased output buffers (tens of MB per segment). The split runs
+        // on a background task with no run loop draining a pool, so without this every segment's
+        // outputs live until the whole song is done.
+        return try autoreleasepool {
+            let array = try MLMultiArray(shape: [1, NSNumber(value: config.frames), NSNumber(value: config.bins * 4)], dataType: .float32)
+            guard array.count == spec.count else { throw StemSeparationError.modelMismatch("input size") }
+            array.withUnsafeMutableBytes { raw, _ in
+                spec.withUnsafeBytes { raw.copyMemory(from: $0) }
+            }
+            let output = try model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["spec": array]))
+            guard let masks = output.featureValue(for: "mask")?.multiArrayValue else {
+                throw StemSeparationError.modelMismatch("outputs")
+            }
+            return Self.floats(masks)
+        }
     }
 
     /// Row-major copy of an output, honouring its strides and element type.
@@ -311,11 +335,13 @@ public final class CoreMLDemucsNetwork: DemucsNetwork, @unchecked Sendable {
 }
 
 public enum StemModel {
-    /// Base name of the bundled model (`HTDemucs6s.mlmodelc` in the app's resources).
-    public static let name = "HTDemucs6s"
+    /// Base names of the bundled models (`.mlmodelc` in the app's resources). AI SPLIT needs them all.
+    public static let names = ["Mega53Stems", "SCFormerDrums"]
 
-    public static func bundledURL(in bundle: Bundle = .main) -> URL? {
-        bundle.url(forResource: name, withExtension: "mlmodelc")
+    public static func bundledSeparator(in bundle: Bundle = .main) -> RoFormerSeparator? {
+        let urls = names.compactMap { bundle.url(forResource: $0, withExtension: "mlmodelc") }
+        guard urls.count == names.count else { return nil }
+        return RoFormerSeparator(networks: urls.map { CoreMLRoFormerNetwork(modelURL: $0) })
     }
 }
 
@@ -323,7 +349,7 @@ public enum StemModel {
 
 enum StemAudioIO {
     /// Decodes any AVAudioFile-readable file to two float channels at `sampleRate`
-    /// (mono is duplicated; channels past 2 are dropped, like Demucs).
+    /// (mono is duplicated; channels past 2 are dropped).
     static func readStereo(_ url: URL, sampleRate: Double) throws -> [[Float]] {
         let file: AVAudioFile
         do { file = try AVAudioFile(forReading: url) } catch { throw StemSeparationError.unreadableAudio }
@@ -372,7 +398,7 @@ enum StemAudioIO {
         return out
     }
 
-    /// 32-bit float stereo WAV (float so the residual-folded OTHER can't clip).
+    /// 32-bit float stereo WAV (float so OTHER, a difference signal, can't clip).
     static func makeWriter(_ url: URL, sampleRate: Double) throws -> AVAudioFile {
         try? FileManager.default.removeItem(at: url)
         let settings: [String: Any] = [

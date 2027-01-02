@@ -117,7 +117,7 @@
 			buildConfigurationList = 8177EF1F6FE8F68536EFC08A /* Build configuration list for PBXNativeTarget "NeonCue" */;
 			buildPhases = (
 				2B3343A8F82C266B19FE07C0 /* Sources */,
-				654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */,
+				AFA582392C38131A9296ABB7 /* Bundle AI stem models (optional) */,
 				FCD2D9760C4C49469A1F2C72 /* Bundle yt-dlp (optional, Mac) */,
 				FC7AB9707A9E459B69885866 /* Resources */,
 				6D8BBA1EEDEA31784E290341 /* Frameworks */,
@@ -185,7 +185,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		654BE1A348AF08D033578228 /* Bundle AI stem model (optional) */ = {
+		AFA582392C38131A9296ABB7 /* Bundle AI stem models (optional) */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -195,14 +195,14 @@
 			);
 			inputPaths = (
 			);
-			name = "Bundle AI stem model (optional)";
+			name = "Bundle AI stem models (optional)";
 			outputFileListPaths = (
 			);
 			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "MODEL=\"$SRCROOT/Models/HTDemucs6s.mlpackage\"\nDEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nif [ ! -d \"$MODEL\" ]; then\n  echo \"note: Models/HTDemucs6s.mlpackage not found; building without AI stem split\"\n  rm -rf \"$DEST/HTDemucs6s.mlmodelc\"\n  exit 0\nfi\nif [ -d \"$DEST/HTDemucs6s.mlmodelc\" ] && [ \"$DEST/HTDemucs6s.mlmodelc\" -nt \"$MODEL/Manifest.json\" ]; then\n  exit 0\nfi\nmkdir -p \"$DEST\"\nxcrun coremlcompiler compile \"$MODEL\" \"$DEST\"\ntouch \"$DEST/HTDemucs6s.mlmodelc\"\n";
+			shellScript = "DEST=\"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\nrm -rf \"$DEST/HTDemucs6s.mlmodelc\"   # the model before Mega 53, left in older build folders\nfor NAME in Mega53Stems SCFormerDrums; do\n  MODEL=\"$SRCROOT/Models/$NAME.mlpackage\"\n  if [ ! -d \"$MODEL\" ]; then\n    echo \"note: Models/$NAME.mlpackage not found; AI stem split will be disabled\"\n    rm -rf \"$DEST/$NAME.mlmodelc\"\n    continue\n  fi\n  if [ -d \"$DEST/$NAME.mlmodelc\" ] && [ \"$DEST/$NAME.mlmodelc\" -nt \"$MODEL/Manifest.json\" ]; then\n    continue\n  fi\n  mkdir -p \"$DEST\"\n  xcrun coremlcompiler compile \"$MODEL\" \"$DEST\"\n  touch \"$DEST/$NAME.mlmodelc\"\ndone\n";
 		};
 		FCD2D9760C4C49469A1F2C72 /* Bundle yt-dlp (optional, Mac) */ = {
 			isa = PBXShellScriptBuildPhase;

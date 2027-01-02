@@ -373,10 +373,10 @@ struct StemTools: View {
 
     private var splitHelp: String {
         show.canSplitStems
-            ? "Split this song into 6 stems on this device (Demucs AI): vocals, drums, bass, guitar, piano, other. "
-              + "Takes about 1/8 of the song's length on an M-series chip; playback is blocked meanwhile. "
+            ? "Split this song into 6 stems on this device: vocals, drums, bass, guitar, piano, other. "
+              + "Takes about 2/3 of the song's length on an M3; playback is blocked meanwhile. "
               + "Done once per song: the stems are saved."
-            : "AI model not bundled in this build: run tools/coreml/convert_htdemucs.py, then xcodegen generate"
+            : "AI models not bundled in this build: run both scripts in tools/coreml, then xcodegen generate"
     }
 }
 

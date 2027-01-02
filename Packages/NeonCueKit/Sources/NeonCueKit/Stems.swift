@@ -74,7 +74,7 @@ public enum StemRules {
         (["other", "rest", "instrumental", "music"], "OTHER")
     ]
 
-    /// Stem name from a file name: Demucs ("vocals.wav", "no_vocals.wav"),
+    /// Stem name from a file name: AI SPLIT and Demucs ("vocals.wav", "no_vocals.wav"),
     /// Logic Stem Splitter / DAW exports ("Night Runner - Vocals.wav", "song_gtr_L.aif").
     public static func name(fromFileName fileName: String) -> String {
         let base = (fileName as NSString).deletingPathExtension

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-**MIXZA** (app name on the Home Screen, Dock, Finder and menu bar; the in-app logo reads TOTOLAND//MIXZA; code name NEON//CUE, so targets, schemes, the package and the bundle ID keep `NeonCue`): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`; link/YouTube import: `docs/adr/0003-link-import.md`.
+**MIXZA** (app name on the Home Screen, Dock, Finder and menu bar; the in-app logo reads TOTOLAND//MIXZA; code name NEON//CUE, so targets, schemes, the package and the bundle ID keep `NeonCue`): a live backing-track player for **Mac + iPad** with a cyberpunk UI. One full-mix audio file per song (optionally with stems that play in its place, mutable live), a waveform timeline with up to 9 cue points, and jump-to-cue on keys `1`–`9` (Mac) or big touch pads (iPad). Original requirements and visual direction: `HANDOFF.md`, `design/neon-cue.fragment.html`. Stack rationale, live-performance rules, roadmap, risks: `docs/adr/0001-stack.md`; stems decision: `docs/adr/0002-stems.md`; AI SPLIT models and licenses: `docs/adr/0004-stem-model.md`; link/YouTube import: `docs/adr/0003-link-import.md`.
 
 **Requirement history:** HANDOFF.md says "no multi-track"; the user reversed that on 2026-12-02 (ADR 0002). Stems are optional per song. The full-mix file is still required: it drives the waveform and Auto BPM, and it is the fallback when stems are missing.
 
@@ -38,10 +38,11 @@ Click-routing check on a real audio interface (macOS only; prints automated chec
 cd Packages/NeonCueKit && swift run -c release NeonCueHardwareCheck "<device name substring>" 3   # or 5, 7… or split
 ```
 
-On-device AI stem model (146 MB, gitignored `Models/`; the app builds without it and AI SPLIT is disabled):
+On-device AI stem models (175 MB, gitignored `Models/`; the app builds without them and AI SPLIT is disabled). Weights: see the top of each script:
 
 ```bash
-~/.venvs/demucs/bin/python tools/coreml/convert_htdemucs.py && xcodegen generate
+~/.venvs/demucs/bin/python tools/coreml/convert_mega53.py
+~/.venvs/demucs/bin/python tools/coreml/convert_scformer.py && xcodegen generate
 ```
 
 YouTube import (Mac only; ~124 MB yt-dlp folder build in gitignored `Vendor/`; without it the app builds and YouTube links are refused):
@@ -105,14 +106,16 @@ The live-safety rules are enforced **in the controller, not the views**. Preserv
   - `trackMutes` / `trackGains` are in the order passed to `load(urls:)`.
 - **Config changes:** configuration-change notifications re-apply routing. A 1 s echo guard avoids loops.
 
-### AI stem separation (`StemSeparator.swift`, `DemucsSpectrogram.swift`)
+### AI stem separation (`StemSeparator.swift`, `RoFormerSpectrogram.swift`)
 
-- Demucs `htdemucs_6s` split in two: the network is Core ML (`tools/coreml/convert_htdemucs.py`); STFT/iSTFT, chunking, blending and normalization are a Swift port of `apply_model(shifts=0, overlap=0.25)`. Keep it numerically identical: validate against PyTorch (it matched at 84–106 dB SDR per stem).
-- `CoreMLDemucsNetwork` runs **CPU only** on purpose: the GPU path was nondeterministic (~1 in 10 predictions differ). fp16/int8 variants were measured and rejected.
+- Two networks share each 5 s segment (`RoFormerSeparator(networks:)`): MVSep Mega 53 makes vocals, bass, guitar, piano; SC-Former Small makes drums, because Mega 53 loses them in dense rock mixes. OTHER = mix − Σ stems. Both by ZFTurbo, MIT (credit them in `App/Credits.html` and `Settings.bundle`).
+- **Never bundle Demucs again:** its weights are research-only. Check the license of the *weights*, not only the code, before adding a model.
+- Only the networks are Core ML (`tools/coreml/`); STFT/iSTFT (two framings, `SpectrogramFraming`), 50 % overlap and Hann blending are Swift. Keep it numerically identical: validate against the original PyTorch code (61–111 dB SDR per stem).
+- Runs on the GPU (repeat runs are bit-identical), falling back to the CPU on an error or non-finite output. Weights are stored as fp16 but computed in fp32: fp16 arithmetic broke the drums on the CPU.
 - Output is written per segment (float WAV), and the residual (mix − Σ stems) is folded into OTHER.
-- `predict` runs inside `autoreleasepool`: Core ML's output buffers are autoreleased, and without a pool they lived until the split ended (5:18 song: peak 1.8 GB, growing). With it memory is flat: about 0.6 GB + ~1 MB per second of audio (5:18 → 0.93 GB peak).
+- `predict` runs inside `autoreleasepool`: Core ML's output buffers are autoreleased, and without a pool they lived until the split ended. With it memory is nearly flat: 40 s clip 1.16 GB, 3:00 song 1.22 GB peak on the GPU (40 s on the CPU: 0.73 GB).
 - `StemSeparating` is the seam: tests inject `FakeSeparator` / `PassThroughNetwork`.
-- The app bundles the model through a build-phase script (not a file reference) so clones without `Models/` still build.
+- The app bundles the models through a build-phase script (not a file reference) so clones without `Models/` still build.
 
 ### Link import (`LinkImport.swift`)
 

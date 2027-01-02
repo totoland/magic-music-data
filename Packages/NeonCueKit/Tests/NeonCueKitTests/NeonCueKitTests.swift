@@ -1063,17 +1063,15 @@ func tempFile(_ name: String) throws -> URL {
 
 // MARK: - AI stem separation
 
-/// Returns the input segment as source 0's time branch and silence everywhere else, so source 0
-/// must come back as the original mix after chunk padding, blending and de-normalization.
-/// (Real STFT/iSTFT accuracy was checked against PyTorch: 84–106 dB SDR per stem, see ADR 0002.)
-struct PassThroughNetwork: DemucsNetwork {
-    let config: DemucsConfiguration
-    func configuration() throws -> DemucsConfiguration { config }
-    func predict(mix: [Float], spec: [Float]) throws -> (spec: [Float], wave: [Float]) {
-        let sources = config.sources.count
-        var wave = [Float](repeating: 0, count: sources * mix.count)
-        wave.replaceSubrange(0..<mix.count, with: mix)
-        return ([Float](repeating: 0, count: sources * spec.count), wave)
+/// Mask 1 for source 0 and 0 for the rest, so source 0 must come back as the original mix after
+/// STFT, padding and blending. (Accuracy against PyTorch is checked by the converter; ADR 0002.)
+struct PassThroughNetwork: RoFormerNetwork {
+    let config: RoFormerConfiguration
+    func configuration() throws -> RoFormerConfiguration { config }
+    func predict(spec: [Float]) throws -> [Float] {
+        var masks = [Float](repeating: 0, count: config.sources.count * spec.count)
+        for i in stride(from: 0, to: spec.count, by: 2) { masks[i] = 1 }
+        return masks
     }
 }
 
@@ -1087,54 +1085,111 @@ func readChannels(_ url: URL) throws -> [[Float]] {
 }
 
 @Suite struct StemSeparatorTests {
-    let small = DemucsConfiguration(sources: ["vocals", "other"], segmentLength: 3000, nfft: 256, hop: 64)
+    let small: RoFormerConfiguration = {
+        var config = RoFormerConfiguration(sources: ["vocals", "drums"], segmentLength: 4096, nfft: 256, hop: 64)
+        config.dropsDC = false // the test tone leaks into bin 0 with a window this short
+        return config
+    }()
 
     @Test func spectrogramRoundTripsAndUsesTorchScale() throws {
-        let spectrogram = try #require(DemucsSpectrogram(nfft: 256, hop: 64, length: 3000))
-        #expect(spectrogram.frames == 47)
+        let spectrogram = try #require(RoFormerSpectrogram(nfft: 256, hop: 64, length: 4096))
+        #expect(spectrogram.frames == 65 && spectrogram.bins == 129)
         let bin = 8
-        let signal = (0..<3000).map { Float(sin(2 * Double.pi * Double(bin * $0) / 256)) }
-        var re = [Float](repeating: 0, count: 128 * spectrogram.frames), im = re
-        signal.withUnsafeBufferPointer { spectrogram.forward($0, re: &re, im: &im) }
-        // torch.stft(normalized=True) of a unit sine at bin k: |X[k]| = Σhann / 2 / sqrt(nfft) = sqrt(256) / 4.
-        let t = 20
-        let magnitude = hypot(re[bin * spectrogram.frames + t], im[bin * spectrogram.frames + t])
-        #expect(abs(magnitude - 4) < 1e-3)
+        // Left: a sine at bin 8. Right: DC + Nyquist, the two bins vDSP packs together.
+        let left = (0..<4096).map { Float(sin(2 * Double.pi * Double(bin * $0) / 256)) }
+        let right = (0..<4096).map { Float(0.25 + ($0 % 2 == 0 ? 0.5 : -0.5)) }
+        var spec = [Float](repeating: 0, count: spectrogram.count)
+        left.withUnsafeBufferPointer { spectrogram.forward($0, channel: 0, into: &spec) }
+        right.withUnsafeBufferPointer { spectrogram.forward($0, channel: 1, into: &spec) }
+        func value(_ bin: Int, _ channel: Int) -> (Float, Float) {
+            let i = (20 * 129 + bin) * 4 + channel * 2
+            return (spec[i], spec[i + 1])
+        }
+        // torch.stft (not normalized) of a unit sine at bin k: |X[k]| = Σhann / 2 = 64; DC c → c · 128.
+        #expect(abs(hypot(value(bin, 0).0, value(bin, 0).1) - 64) < 1e-2)
+        #expect(abs(value(0, 1).0 - 32) < 1e-2)
+        #expect(abs(abs(value(128, 1).0) - 64) < 1e-2)
 
-        // _spec keeps frames 2..<2+T and _ispec zero-fills the rest, so (as in Demucs) only the
-        // segment interior is a perfect round trip; the edges are covered by chunk overlap.
-        var back = [Float](repeating: 0, count: 3000)
-        spectrogram.inverse(re: re, im: im, into: &back)
-        let interior = 160..<2700
-        let error = interior.map { abs(signal[$0] - back[$0]) }.max()!
-        #expect(error < 1e-4)
+        var back = [Float](repeating: 0, count: 4096)
+        spectrogram.inverse(spec, channel: 0, dropDC: false, into: &back)
+        #expect(zip(back, left).map { abs($0 - $1) }.max()! < 1e-4)
+        spectrogram.inverse(spec, channel: 1, dropDC: false, into: &back)
+        #expect(zip(back, right).map { abs($0 - $1) }.max()! < 1e-4)
+        spectrogram.inverse(spec, channel: 1, dropDC: true, into: &back)
+        // Zeroing bin 0 leaves the Hann window's leakage in bin 1: 1 − (Σw)² / (n · Σw²) = 1/3 of the DC.
+        let removed: Float = 0.25 * 2 / 3
+        let errors = (1000..<3000).map { i -> Float in abs(back[i] - right[i] + removed) }
+        #expect(errors.max()! < 1e-4)
     }
 
-    @Test func transitionWeightsMatchApplyModel() {
-        let w = DemucsSeparator.transitionWeights(6)          // th.arange(1, 4) ++ th.arange(3, 0, -1)
-        #expect(w == [1, 2, 3, 3, 2, 1].map { Float($0) / 3 })
+    /// SC-Former's framing: 4410 samples aren't a whole number of hops, and it has no Nyquist bin.
+    @Test func zeroPaddedSpectrogramRoundTrips() throws {
+        let spectrogram = try #require(RoFormerSpectrogram(nfft: 256, hop: 64, length: 4410, framing: .zeroPadded))
+        #expect(spectrogram.frames == 72 && spectrogram.bins == 128)
+        let tone = (0..<4410).map { Float(sin(2 * Double.pi * Double($0) / 32) + 0.25) }
+        var spec = [Float](repeating: 0, count: spectrogram.count)
+        tone.withUnsafeBufferPointer { spectrogram.forward($0, channel: 1, into: &spec) }
+        #expect(stride(from: 0, to: spec.count, by: 4).allSatisfy { spec[$0] == 0 && spec[$0 + 1] == 0 }) // left untouched
+        var back = [Float](repeating: 0, count: 4410)
+        spectrogram.inverse(spec, channel: 1, dropDC: false, into: &back)
+        // The edge frames cut the tone off, which puts a little energy in the missing Nyquist bin.
+        let errors = (256..<4154).map { i -> Float in abs(back[i] - tone[i]) }
+        #expect(errors.max()! < 1e-4)
     }
 
-    @Test func chunkedSeparationReconstructsTheMixAndFoldsResidual() throws {
+    /// Two networks with different transforms: each fills its own stems, files come in pad order.
+    @Test func twoNetworksShareTheSegments() throws {
         let dir = tempRoot()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let input = dir.appending(path: "mix.wav")
-        try makeWAV(seconds: 0.2, at: input)                  // 8820 samples → 4 segments, short last one
+        try makeWAV(seconds: 0.2, at: input)
+        let mix = try readChannels(input)
+        var first = small, second = RoFormerConfiguration(sources: ["drums"], segmentLength: 4096, nfft: 512, hop: 128, framing: .zeroPadded)
+        first.sources = ["piano", "vocals"]
+        let urls = try RoFormerSeparator(networks: [PassThroughNetwork(config: first), PassThroughNetwork(config: second)])
+            .separate(input: input, into: dir.appending(path: "out")) { _ in }
+        #expect(urls.map(\.lastPathComponent) == ["vocals.wav", "drums.wav", "piano.wav", "other.wav"])
+        let drums = try readChannels(urls[1])
+        #expect(zip(drums[0], mix[0]).map { abs($0 - $1) }.max()! < 1e-2)
+
+        second.segmentLength = 2048 // can't share segments
+        #expect(throws: StemSeparationError.self) {
+            try RoFormerSeparator(networks: [PassThroughNetwork(config: first), PassThroughNetwork(config: second)])
+                .separate(input: input, into: dir.appending(path: "out2")) { _ in }
+        }
+    }
+
+    @Test func segmentsMirrorTheSongEdges() {
+        var out = [Float](repeating: 9, count: 8)
+        RoFormerSeparator.copySegment(of: [1, 2, 3, 4, 5, 6], from: -4, padding: 4, into: &out)
+        #expect(out == [5, 4, 3, 2, 1, 2, 3, 4])
+        RoFormerSeparator.copySegment(of: [1, 2, 3, 4, 5, 6], from: 4, padding: 4, into: &out)
+        #expect(out == [5, 6, 5, 4, 3, 2, 0, 0])
+        RoFormerSeparator.copySegment(of: [1, 2], from: -4, padding: 4, into: &out) // too short to mirror
+        #expect(out == [0, 0, 0, 0, 1, 2, 0, 0])
+    }
+
+    /// 8820 samples over several segments; 4096 and 2048 land exactly on segment borders; 100 is
+    /// shorter than the mirrored edge.
+    @Test(arguments: [8820, 4096, 2048, 100])
+    func chunkedSeparationReconstructsTheMix(samples: Int) throws {
+        let dir = tempRoot()
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let input = dir.appending(path: "mix.wav")
+        try makeWAV(seconds: Double(samples) / 44_100, at: input)
         let mix = try readChannels(input)
 
-        var raw = DemucsSeparator(network: PassThroughNetwork(config: small), foldResidual: false)
         let progress = ProgressLog()
-        let urls = try raw.separate(input: input, into: dir.appending(path: "raw")) { progress.append($0) }
-        #expect(urls.map(\.lastPathComponent) == ["vocals.wav", "other.wav"])
-        #expect(progress.values == [0, 0.25, 0.5, 0.75, 1])
-        let vocals = try readChannels(urls[0])
-        #expect(vocals[0].count == mix[0].count)
-        #expect(zip(vocals[1], mix[1]).map { abs($0 - $1) }.max()! < 1e-4)
-
-        raw.foldResidual = true
-        let folded = try raw.separate(input: input, into: dir.appending(path: "folded")) { _ in }
-        let parts = try folded.map(readChannels)
-        let sum = (0..<mix[0].count).map { parts[0][0][$0] + parts[1][0][$0] }
+        let urls = try RoFormerSeparator(networks: [PassThroughNetwork(config: small)])
+            .separate(input: input, into: dir.appending(path: "out")) { progress.append($0) }
+        #expect(urls.map(\.lastPathComponent) == ["vocals.wav", "drums.wav", "other.wav"])
+        #expect(progress.values.first == 0 && progress.values.last == 1)
+        #expect(progress.values == progress.values.sorted())
+        let parts = try urls.map(readChannels)
+        #expect(parts.allSatisfy { $0[0].count == mix[0].count })
+        #expect(zip(parts[0][1], mix[1]).map { abs($0 - $1) }.max()! < 1e-4)
+        // OTHER is the remainder, so the stems add up to the mix.
+        let sum = mix[0].indices.map { parts[0][0][$0] + parts[1][0][$0] + parts[2][0][$0] }
         #expect(zip(sum, mix[0]).map { abs($0 - $1) }.max()! < 1e-6)
     }
 
@@ -1143,7 +1198,7 @@ func readChannels(_ url: URL) throws -> [[Float]] {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let input = dir.appending(path: "mix.wav")
         try makeWAV(seconds: 0.2, at: input)
-        let separator = DemucsSeparator(network: PassThroughNetwork(config: small))
+        let separator = RoFormerSeparator(networks: [PassThroughNetwork(config: small)])
         let task = Task.detached { () -> [URL] in
             withUnsafeCurrentTask { $0?.cancel() }
             return try separator.separate(input: input, into: dir.appending(path: "out")) { _ in }

@@ -6,11 +6,12 @@
 	<array>
 		<dict>
 			<key>FooterText</key>
-			<string>AI SPLIT uses the htdemucs_6s model from Demucs by Meta Platforms, Inc., converted to Core ML. Separation runs on this device; nothing is uploaded.
+			<string>AI SPLIT uses two models by ZFTurbo (Roman Solovyev), reduced and converted to Core ML: MVSep Mega 53 Stems (vocals, bass, guitar, piano) and SC Former Small (drums). Separation runs on this device; nothing is uploaded.
+github.com/ZFTurbo/Music-Source-Separation-Training
 
 MIT License
 
-Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) 2024 Roman Solovyev (ZFTurbo)
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -30,7 +31,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.</string>
 			<key>Title</key>
-			<string>Demucs</string>
+			<string>MVSep Mega 53 Stems and SC Former Small</string>
 			<key>Type</key>
 			<string>PSGroupSpecifier</string>
 		</dict>
